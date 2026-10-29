@@ -41,12 +41,19 @@ async def stream_lane(client: httpx.AsyncClient, config: Config, lane: Lane, mes
             choices = json.loads(data).get("choices") or []
             if not choices:
                 continue
-            content = choices[0].get("delta", {}).get("content")
-            if content:
+            delta = choices[0].get("delta", {})
+            # vLLM's reasoning parser names the field reasoning_content or reasoning, by version.
+            pieces = [
+                ("reasoning", delta.get("reasoning_content") or delta.get("reasoning")),
+                ("content", delta.get("content")),
+            ]
+            for kind, text in pieces:
+                if not text:
+                    continue
                 if first_token:
                     first_token = False
                     await emit({"type": "ttft", "seconds": time.perf_counter() - started})
-                await emit({"type": "content", "text": content})
+                await emit({"type": kind, "text": text})
     await emit({"type": "done"})
 
 

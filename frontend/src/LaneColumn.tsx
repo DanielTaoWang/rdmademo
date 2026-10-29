@@ -1,3 +1,4 @@
+import Markdown from 'react-markdown'
 import type { LaneInfo, Language } from './api'
 import { t } from './i18n'
 import type { Turn } from './turns'
@@ -20,7 +21,19 @@ export function LaneColumn({ lane, turns, language }: Props) {
             <div className="turn" key={i}>
               <div className="question">{turn.question}</div>
               <div className="answer">
-                {answer?.content ? <div className="content">{answer.content}</div> : !answer?.done && <Loading />}
+                {answer?.reasoning && (
+                  <details className="reasoning">
+                    <summary>{text.reasoning}</summary>
+                    <p>{answer.reasoning}</p>
+                  </details>
+                )}
+                {answer?.content ? (
+                  <div className="content">
+                    <Markdown>{answer.content}</Markdown>
+                  </div>
+                ) : (
+                  !answer?.done && <Loading />
+                )}
                 {answer?.done && answer.ttft !== undefined && <div className="ttft">{text.ttft(answer.ttft)}</div>}
               </div>
             </div>

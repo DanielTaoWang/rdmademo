@@ -27,6 +27,7 @@ def create_mock_app(
     ttft: float = 0.4,
     tokens_per_s: float = 50,
     reasoning: bool = False,
+    reasoning_field: str = "reasoning_content",
     fail_status: int | None = None,
     fail_message: str = "mock failure",
     hang_marker: str | None = None,
@@ -51,7 +52,7 @@ def create_mock_app(
             await asyncio.sleep(ttft)
             if hang:
                 await asyncio.Event().wait()
-            pieces = [("reasoning_content", w) for w in _words(REASONING)] if reasoning else []
+            pieces = [(reasoning_field, w) for w in _words(REASONING)] if reasoning else []
             pieces += [("content", w) for w in _words(ANSWER)]
             if max_tokens is not None:
                 pieces = pieces[:max_tokens]
