@@ -1,10 +1,12 @@
 import asyncio
 import json
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import httpx
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from typing import Literal
 
 from pydantic import BaseModel
@@ -29,7 +31,7 @@ class ChatRequest(BaseModel):
     history: dict[str, list[HistoryTurn]] = {}
 
 
-def create_app(config: Config) -> FastAPI:
+def create_app(config: Config, static_dir: Path | None = None) -> FastAPI:
     documents = load_documents(config.documents_dir)
     status = {doc_id: "warming" for doc_id in documents}
 
@@ -76,5 +78,9 @@ def create_app(config: Config) -> FastAPI:
                 yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
 
         return StreamingResponse(events(), media_type="text/event-stream")
+
+    if static_dir is not None:
+        # Mounted last so the /api routes take precedence.
+        app.mount("/", StaticFiles(directory=static_dir, html=True), name="frontend")
 
     return app
