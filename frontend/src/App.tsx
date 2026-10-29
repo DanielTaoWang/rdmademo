@@ -10,13 +10,17 @@ export default function App() {
   const [turns, setTurns] = useState<Turn[]>([])
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
+  const [documentId, setDocumentId] = useState<string>()
   const abort = useRef<AbortController | null>(null)
   const language: Language = 'zh'
-  const document = documents[0]
+  const document = documents.find((d) => d.id === documentId)
 
   useEffect(() => {
     fetchLanes().then(setLanes)
-    fetchDocuments().then(setDocuments)
+    fetchDocuments().then((docs) => {
+      setDocuments(docs)
+      setDocumentId((id) => id ?? docs[0]?.id)
+    })
   }, [])
 
   async function ask(question: string) {
@@ -47,11 +51,33 @@ export default function App() {
     setTurns([])
   }
 
+  function chooseDocument(id: string) {
+    newConversation()
+    setDocumentId(id)
+  }
+
   const text = t(language)
+  const presets = document?.questions.map((q) => q[language]) ?? []
+  const presetButtons = (className: string) => (
+    <div className={`presets ${className}`}>
+      {presets.map((q) => (
+        <button key={q} type="button" disabled={busy} onClick={() => ask(q)}>
+          {q}
+        </button>
+      ))}
+    </div>
+  )
 
   return (
     <div className="app">
       <header className="topbar">
+        <select value={documentId ?? ''} onChange={(e) => chooseDocument(e.target.value)} aria-label="document">
+          {documents.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.title[language]}
+            </option>
+          ))}
+        </select>
         <button type="button" onClick={newConversation}>
           {text.newConversation}
         </button>
@@ -60,7 +86,9 @@ export default function App() {
         {lanes.map((lane) => (
           <LaneColumn key={lane.id} lane={lane} turns={turns} language={language} />
         ))}
+        {turns.length === 0 && presetButtons('center')}
       </main>
+      {turns.length > 0 && presetButtons('compact')}
       <form
         className="composer"
         onSubmit={(e) => {
