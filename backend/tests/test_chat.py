@@ -54,5 +54,6 @@ def test_ttft_is_measured_per_lane(make_stack):
         _, events = stack.chat(question="Q")
 
     ttft = {e["lane"]: e["seconds"] for e in events if e["type"] == "ttft"}
-    assert 0.1 <= ttft["cached"] < 0.5
-    assert 0.8 <= ttft["uncached"] < 1.2
+    # asyncio.sleep can wake ~15 ms early on Windows.
+    assert 0.05 <= ttft["cached"] < 0.5
+    assert 0.75 <= ttft["uncached"] < 1.2

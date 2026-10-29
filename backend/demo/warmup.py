@@ -25,7 +25,12 @@ async def warm_documents(client: httpx.AsyncClient, config: Config, documents: d
                     "temperature": config.temperature,
                     **config.extra_body,
                 }
-                r = await client.post(f"{lane.base_url.rstrip('/')}/chat/completions", json=body, headers=headers)
+                r = await client.post(
+                    f"{lane.base_url.rstrip('/')}/chat/completions",
+                    json=body,
+                    headers=headers,
+                    timeout=config.warmup_timeout,
+                )
                 r.raise_for_status()
         except httpx.HTTPError as error:
             log.warning("warmup failed for document %s: %s", document.id, error)

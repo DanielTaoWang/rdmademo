@@ -22,6 +22,8 @@ class Config:
     temperature: float = 0
     # Passed through verbatim on every request, e.g. thinking controls the model accepts.
     extra_body: dict[str, Any] = field(default_factory=dict)
+    # Seconds of endpoint silence before a document's warmup counts as failed.
+    warmup_timeout: float = 300
 
     @classmethod
     def from_dict(cls, data: dict, base_dir: Path = Path(".")) -> "Config":
@@ -30,6 +32,7 @@ class Config:
             lanes=[Lane(**lane) for lane in data["lanes"]],
             temperature=data.get("temperature", 0),
             extra_body=data.get("extra_body") or {},
+            warmup_timeout=data.get("warmup_timeout", 300),
         )
 
 

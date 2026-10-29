@@ -27,7 +27,7 @@ test('switching to English translates the interface and preset questions', async
 
   await expect(page.locator(`${cached} .lane-title`)).toHaveText('RDMA Remote Cache')
   await expect(page.getByRole('button', { name: 'What is this about?' })).toBeVisible()
-  await expect(page.getByPlaceholder('Send a message')).toBeVisible()
+  await expect(page.getByPlaceholder('Ask a question')).toBeVisible()
   await expect(page.getByRole('option', { name: 'Test document' })).toBeAttached()
 })
 
@@ -38,7 +38,7 @@ test('a document still warming up cannot be selected', async ({ page }) => {
 })
 
 test('new conversation clears both lanes', async ({ page }) => {
-  await page.getByPlaceholder('傳送訊息').fill('Hello')
+  await page.getByPlaceholder('輸入提問').fill('Hello')
   await page.getByRole('button', { name: '送出' }).click()
   await expect(page.locator(`${cached} .turn`)).toHaveCount(1)
 

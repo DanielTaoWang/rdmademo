@@ -44,3 +44,22 @@ def test_context_overflow_is_reported_as_its_own_code(make_stack):
 
     [error] = [e for e in lane_events(events, "uncached") if e["type"] == "error"]
     assert error["code"] == "context_length"
+
+
+def test_error_chunk_mid_stream_is_reported_as_an_error(make_stack):
+    with make_stack(uncached={"error_chunk": "upstream exploded"}) as stack:
+        _, events = stack.chat(question="Q")
+
+    types = [e["type"] for e in lane_events(events, "uncached")]
+    assert "done" not in types
+    [error] = [e for e in lane_events(events, "uncached") if e["type"] == "error"]
+    assert "upstream exploded" in error["message"]
+
+
+def test_malformed_chunk_is_reported_as_an_error(make_stack):
+    with make_stack(uncached={"garbage_chunk": True}) as stack:
+        _, events = stack.chat(question="Q")
+
+    [error] = [e for e in lane_events(events, "uncached") if e["type"] == "error"]
+    assert error["code"] == "endpoint_error"
+    assert lane_events(events, "cached")[-1]["type"] == "done"

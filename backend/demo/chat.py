@@ -65,7 +65,11 @@ async def stream_lane(client: httpx.AsyncClient, config: Config, lane: Lane, mes
             data = line[5:].strip()
             if data == "[DONE]":
                 break
-            choices = json.loads(data).get("choices") or []
+            chunk = json.loads(data)
+            if "error" in chunk:
+                await emit({"type": "error", "code": "endpoint_error", "message": error_message(data.encode())})
+                return
+            choices = chunk.get("choices") or []
             if not choices:
                 continue
             delta = choices[0].get("delta", {})
@@ -108,7 +112,7 @@ async def stream_lanes(
             await stream_lane(client, config, lane, messages_by_lane[lane.id], emit)
         except (httpx.ConnectError, httpx.ConnectTimeout) as error:
             await emit({"type": "error", "code": "unreachable", "message": str(error) or "endpoint unreachable"})
-        except httpx.HTTPError as error:
+        except Exception as error:  # e.g. HTTP or JSON errors: report them so the lane never hangs
             await emit({"type": "error", "code": "endpoint_error", "message": str(error) or type(error).__name__})
         finally:
             await queue.put(None)

@@ -43,3 +43,16 @@ def test_questions_are_rejected_until_the_document_is_ready(make_stack):
 
     assert docs[0]["status"] == "warming"
     assert r.status_code == 409
+
+
+def test_a_hung_warmup_times_out_and_does_not_block_later_documents(make_stack, documents_dir):
+    import shutil
+
+    shutil.rmtree(documents_dir / "doc1")
+    from conftest import write_document
+
+    write_document(documents_dir, "a-hangs", text="HANG-FOREVER")
+    write_document(documents_dir, "doc1")
+    with make_stack(cached={"hang_marker": "HANG-FOREVER"}, config_extra={"warmup_timeout": 0.5}) as stack:
+        assert stack.wait_ready("a-hangs") == "failed"
+        assert stack.wait_ready("doc1") == "ready"

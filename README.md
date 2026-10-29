@@ -19,6 +19,7 @@ docker compose up --build
 | --- | --- |
 | `documents_dir` | 文件資料夾,相對於設定檔所在位置 |
 | `temperature` | 預設 0 |
+| `warmup_timeout` | 端點多少秒沒回應就判定該文件暖機失敗,預設 300 |
 | `extra_body` | 原樣附在每個送往端點的請求上,例如思考強度(`reasoning_effort: low` 或 `chat_template_kwargs`,依模型而定,需接上實際端點後確認) |
 | `lanes[].id` | 欄位代號 |
 | `lanes[].role` | `cached`(有快取欄,會暖機)或 `uncached`(無快取欄) |

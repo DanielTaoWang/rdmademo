@@ -31,6 +31,8 @@ def create_mock_app(
     fail_status: int | None = None,
     fail_message: str = "mock failure",
     hang_marker: str | None = None,
+    error_chunk: str | None = None,
+    garbage_chunk: bool = False,
 ) -> FastAPI:
     app = FastAPI()
     app.state.requests = []
@@ -52,6 +54,14 @@ def create_mock_app(
             await asyncio.sleep(ttft)
             if hang:
                 await asyncio.Event().wait()
+            if error_chunk:
+                yield f"data: {json.dumps({'error': {'message': error_chunk}})}\n\n"
+                completed = True
+                return
+            if garbage_chunk:
+                yield "data: not json\n\n"
+                completed = True
+                return
             pieces = [(reasoning_field, w) for w in _words(REASONING)] if reasoning else []
             pieces += [("content", w) for w in _words(ANSWER)]
             if max_tokens is not None:
