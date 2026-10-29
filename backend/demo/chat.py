@@ -2,6 +2,7 @@ import asyncio
 import json
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
+from dataclasses import dataclass
 
 import httpx
 
@@ -11,13 +12,26 @@ from demo.documents import Document
 Emit = Callable[[dict], Awaitable[None]]
 
 
-def build_messages(document: Document, question: str) -> list[dict]:
-    # The document must stay the first, byte-identical message: the KV cache only
-    # reuses an identical prefix.
-    return [
-        {"role": "system", "content": document.text},
-        {"role": "user", "content": question},
-    ]
+@dataclass(frozen=True)
+class Turn:
+    question: str
+    language: str
+    answer: str
+
+
+def build_messages(document: Document, history: list[Turn], question: str, language: str) -> list[dict]:
+    # The document must stay the first, byte-identical message, and past turns must be
+    # re-sent exactly as before: the KV cache only reuses an identical prefix.
+    messages = [{"role": "system", "content": document.text}]
+    for turn in history:
+        messages.append({"role": "user", "content": user_message(turn.question, turn.language)})
+        messages.append({"role": "assistant", "content": turn.answer})
+    messages.append({"role": "user", "content": user_message(question, language)})
+    return messages
+
+
+def user_message(question: str, language: str) -> str:
+    return question
 
 
 async def stream_lane(client: httpx.AsyncClient, config: Config, lane: Lane, messages: list[dict], emit: Emit):

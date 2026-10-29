@@ -6,16 +6,23 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from demo.chat import build_messages, stream_lanes
+from demo.chat import Turn, build_messages, stream_lanes
 from demo.config import Config
 from demo.documents import load_documents
+
+
+class HistoryTurn(BaseModel):
+    question: str
+    language: str
+    answer: str
 
 
 class ChatRequest(BaseModel):
     document_id: str
     language: str
     question: str
-    history: dict[str, list[dict]] = {}
+    # Per lane: that lane's own past turns.
+    history: dict[str, list[HistoryTurn]] = {}
 
 
 def create_app(config: Config) -> FastAPI:
@@ -46,7 +53,15 @@ def create_app(config: Config) -> FastAPI:
         document = documents.get(request.document_id)
         if document is None:
             raise HTTPException(404, "unknown document")
-        messages = {lane.id: build_messages(document, request.question) for lane in config.lanes}
+        messages = {
+            lane.id: build_messages(
+                document,
+                [Turn(**t.model_dump()) for t in request.history.get(lane.id, [])],
+                request.question,
+                request.language,
+            )
+            for lane in config.lanes
+        }
 
         async def events():
             async for event in stream_lanes(app.state.client, config, messages):

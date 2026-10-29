@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { fetchDocuments, fetchLanes, streamChat, type DocumentInfo, type LaneInfo, type Language } from './api'
 import { LaneColumn } from './LaneColumn'
-import { applyEvent, type Turn } from './turns'
+import { t } from './i18n'
+import { applyEvent, laneHistory, type Turn } from './turns'
 
 export default function App() {
   const [lanes, setLanes] = useState<LaneInfo[]>([])
@@ -20,6 +21,7 @@ export default function App() {
 
   async function ask(question: string) {
     if (!document || busy || !question.trim()) return
+    const history = Object.fromEntries(lanes.map((lane) => [lane.id, laneHistory(turns, lane.id)]))
     const controller = new AbortController()
     abort.current = controller
     setInput('')
@@ -27,7 +29,7 @@ export default function App() {
     setTurns((t) => [...t, { question, language, answers: {} }])
     try {
       await streamChat(
-        { document_id: document.id, language, question, history: {} },
+        { document_id: document.id, language, question, history },
         (event) => setTurns((t) => applyEvent(t, event)),
         controller.signal,
       )
@@ -38,8 +40,22 @@ export default function App() {
     }
   }
 
+  function newConversation() {
+    abort.current?.abort()
+    abort.current = null
+    setBusy(false)
+    setTurns([])
+  }
+
+  const text = t(language)
+
   return (
     <div className="app">
+      <header className="topbar">
+        <button type="button" onClick={newConversation}>
+          {text.newConversation}
+        </button>
+      </header>
       <main className="lanes">
         {lanes.map((lane) => (
           <LaneColumn key={lane.id} lane={lane} turns={turns} language={language} />
@@ -52,9 +68,9 @@ export default function App() {
           ask(input)
         }}
       >
-        <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="傳送訊息" />
+        <input value={input} onChange={(e) => setInput(e.target.value)} placeholder={text.placeholder} />
         <button type="submit" disabled={busy || !input.trim()}>
-          送出
+          {text.send}
         </button>
       </form>
     </div>
