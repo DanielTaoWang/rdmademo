@@ -1,3 +1,4 @@
+import asyncio
 import json
 from contextlib import asynccontextmanager
 
@@ -9,6 +10,7 @@ from pydantic import BaseModel
 from demo.chat import Turn, build_messages, stream_lanes
 from demo.config import Config
 from demo.documents import load_documents
+from demo.warmup import warm_documents
 
 
 class HistoryTurn(BaseModel):
@@ -27,13 +29,15 @@ class ChatRequest(BaseModel):
 
 def create_app(config: Config) -> FastAPI:
     documents = load_documents(config.documents_dir)
-    status = {doc_id: "ready" for doc_id in documents}
+    status = {doc_id: "warming" for doc_id in documents}
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         async with httpx.AsyncClient(timeout=httpx.Timeout(None, connect=5)) as client:
             app.state.client = client
+            warmup = asyncio.create_task(warm_documents(client, config, documents, status))
             yield
+            warmup.cancel()
 
     app = FastAPI(lifespan=lifespan)
 
@@ -53,6 +57,8 @@ def create_app(config: Config) -> FastAPI:
         document = documents.get(request.document_id)
         if document is None:
             raise HTTPException(404, "unknown document")
+        if status[document.id] != "ready":
+            raise HTTPException(409, "document is not ready")
         messages = {
             lane.id: build_messages(
                 document,

@@ -14,17 +14,28 @@ export default function App() {
   const abort = useRef<AbortController | null>(null)
   const language: Language = 'zh'
   const document = documents.find((d) => d.id === documentId)
+  const ready = document?.status === 'ready'
 
   useEffect(() => {
     fetchLanes().then(setLanes)
-    fetchDocuments().then((docs) => {
-      setDocuments(docs)
-      setDocumentId((id) => id ?? docs[0]?.id)
-    })
   }, [])
 
+  // Poll until every document has finished warming up.
+  const warming = documents.length === 0 || documents.some((d) => d.status === 'warming')
+  useEffect(() => {
+    if (!warming) return
+    const load = () =>
+      fetchDocuments().then((docs) => {
+        setDocuments(docs)
+        setDocumentId((id) => id ?? docs.find((d) => d.status === 'ready')?.id)
+      })
+    load()
+    const timer = setInterval(load, 1000)
+    return () => clearInterval(timer)
+  }, [warming])
+
   async function ask(question: string) {
-    if (!document || busy || !question.trim()) return
+    if (!document || !ready || busy || !question.trim()) return
     const history = Object.fromEntries(lanes.map((lane) => [lane.id, laneHistory(turns, lane.id)]))
     const controller = new AbortController()
     abort.current = controller
@@ -61,7 +72,7 @@ export default function App() {
   const presetButtons = (className: string) => (
     <div className={`presets ${className}`}>
       {presets.map((q) => (
-        <button key={q} type="button" disabled={busy} onClick={() => ask(q)}>
+        <button key={q} type="button" disabled={busy || !ready} onClick={() => ask(q)}>
           {q}
         </button>
       ))}
@@ -73,8 +84,10 @@ export default function App() {
       <header className="topbar">
         <select value={documentId ?? ''} onChange={(e) => chooseDocument(e.target.value)} aria-label="document">
           {documents.map((d) => (
-            <option key={d.id} value={d.id}>
+            <option key={d.id} value={d.id} disabled={d.status !== 'ready'}>
               {d.title[language]}
+              {d.status === 'warming' && ` (${text.warming})`}
+              {d.status === 'failed' && ` (${text.failed})`}
             </option>
           ))}
         </select>
@@ -97,7 +110,7 @@ export default function App() {
         }}
       >
         <input value={input} onChange={(e) => setInput(e.target.value)} placeholder={text.placeholder} />
-        <button type="submit" disabled={busy || !input.trim()}>
+        <button type="submit" disabled={busy || !ready || !input.trim()}>
           {text.send}
         </button>
       </form>

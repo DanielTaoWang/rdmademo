@@ -101,7 +101,7 @@ def make_stack(documents_dir):
     """Start mocks + backend. Usage: with make_stack(cached={...}, uncached={...}) as stack."""
 
     @contextmanager
-    def _make(cached=None, uncached=None, config_extra=None, cached_url=None, uncached_url=None):
+    def _make(cached=None, uncached=None, config_extra=None, cached_url=None, uncached_url=None, wait=True):
         cached_app = create_mock_app(**{"ttft": 0.05, **(cached or {})})
         uncached_app = create_mock_app(**{"ttft": 0.3, **(uncached or {})})
         with serve(cached_app) as cu, serve(uncached_app) as uu:
@@ -117,7 +117,8 @@ def make_stack(documents_dir):
             )
             with serve(create_app(config)) as backend:
                 stack = Stack(backend, cached_app, uncached_app)
-                stack.wait_ready()
+                if wait:
+                    stack.wait_ready()
                 yield stack
 
     return _make
