@@ -1,0 +1,13 @@
+documents_dir: documents
+temperature: 0
+lanes:
+  - id: cached
+    role: cached
+    title: { zh: RDMA 遠端快取, en: RDMA Remote Cache }
+    base_url: http://127.0.0.1:28001/v1
+    model: mock-model
+  - id: uncached
+    role: uncached
+    title: { zh: 無快取, en: No Cache }
+    base_url: http://127.0.0.1:28002/v1
+    model: mock-model

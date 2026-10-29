@@ -1,0 +1,49 @@
+import { expect, test } from '@playwright/test'
+
+const cached = '[data-lane="cached"]'
+const uncached = '[data-lane="uncached"]'
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('combobox', { name: 'document' })).toHaveValue('a-ready')
+})
+
+test('a preset question streams in both lanes and the cached lane answers first', async ({ page }) => {
+  await page.getByRole('button', { name: '這篇在講什麼?' }).click()
+
+  await expect(page.locator(`${cached} .question`)).toHaveText('這篇在講什麼?')
+  await expect(page.locator(`${uncached} .question`)).toHaveText('這篇在講什麼?')
+  await expect(page.locator(`${cached} .content`)).toBeVisible()
+  await expect(page.locator(`${uncached} .content`)).toHaveCount(0)
+  await expect(page.locator(`${uncached} .loading`)).toBeVisible()
+
+  await expect(page.locator(`${cached} .ttft`)).toHaveText(/^首字 0\.\d\d s$/)
+  await expect(page.locator(`${uncached} .ttft`)).toHaveText(/^首字 2\.\d\d s$/, { timeout: 10_000 })
+  await expect(page.locator(`${cached} .reasoning`)).not.toHaveAttribute('open')
+})
+
+test('switching to English translates the interface and preset questions', async ({ page }) => {
+  await page.getByRole('button', { name: 'English' }).click()
+
+  await expect(page.locator(`${cached} .lane-title`)).toHaveText('RDMA Remote Cache')
+  await expect(page.getByRole('button', { name: 'What is this about?' })).toBeVisible()
+  await expect(page.getByPlaceholder('Send a message')).toBeVisible()
+  await expect(page.getByRole('option', { name: 'Test document' })).toBeAttached()
+})
+
+test('a document still warming up cannot be selected', async ({ page }) => {
+  const option = page.getByRole('option', { name: /永遠準備中/ })
+  await expect(option).toHaveText('永遠準備中 (準備中)')
+  await expect(option).toBeDisabled()
+})
+
+test('new conversation clears both lanes', async ({ page }) => {
+  await page.getByPlaceholder('傳送訊息').fill('Hello')
+  await page.getByRole('button', { name: '送出' }).click()
+  await expect(page.locator(`${cached} .turn`)).toHaveCount(1)
+
+  await page.getByRole('button', { name: '新對話' }).click()
+
+  await expect(page.locator('.turn')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '這篇在講什麼?' })).toBeEnabled()
+})
