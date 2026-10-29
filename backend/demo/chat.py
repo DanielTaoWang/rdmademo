@@ -1,5 +1,6 @@
 import asyncio
 import json
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 
 import httpx
@@ -28,6 +29,8 @@ async def stream_lane(client: httpx.AsyncClient, config: Config, lane: Lane, mes
         **config.extra_body,
     }
     headers = {"Authorization": f"Bearer {lane.api_key}"} if lane.api_key else {}
+    started = time.perf_counter()
+    first_token = True
     async with client.stream("POST", f"{lane.base_url.rstrip('/')}/chat/completions", json=body, headers=headers) as r:
         async for line in r.aiter_lines():
             if not line.startswith("data:"):
@@ -40,6 +43,9 @@ async def stream_lane(client: httpx.AsyncClient, config: Config, lane: Lane, mes
                 continue
             content = choices[0].get("delta", {}).get("content")
             if content:
+                if first_token:
+                    first_token = False
+                    await emit({"type": "ttft", "seconds": time.perf_counter() - started})
                 await emit({"type": "content", "text": content})
     await emit({"type": "done"})
 

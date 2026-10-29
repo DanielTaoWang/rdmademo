@@ -47,3 +47,12 @@ def test_lane_info_does_not_leak_endpoint_or_key(make_stack):
     dumped = str(lanes)
     assert "secret-key" not in dumped
     assert "127.0.0.1" not in dumped
+
+
+def test_ttft_is_measured_per_lane(make_stack):
+    with make_stack(cached={"ttft": 0.1}, uncached={"ttft": 0.8}) as stack:
+        _, events = stack.chat(question="Q")
+
+    ttft = {e["lane"]: e["seconds"] for e in events if e["type"] == "ttft"}
+    assert 0.1 <= ttft["cached"] < 0.5
+    assert 0.8 <= ttft["uncached"] < 1.2

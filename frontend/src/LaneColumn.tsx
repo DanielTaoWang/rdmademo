@@ -1,4 +1,5 @@
 import type { LaneInfo, Language } from './api'
+import { t } from './i18n'
 import type { Turn } from './turns'
 
 interface Props {
@@ -8,6 +9,7 @@ interface Props {
 }
 
 export function LaneColumn({ lane, turns, language }: Props) {
+  const text = t(language)
   return (
     <section className="lane" data-lane={lane.id} data-role={lane.role}>
       <header className="lane-title">{lane.title[language]}</header>
@@ -19,6 +21,7 @@ export function LaneColumn({ lane, turns, language }: Props) {
               <div className="question">{turn.question}</div>
               <div className="answer">
                 {answer?.content ? <div className="content">{answer.content}</div> : !answer?.done && <Loading />}
+                {answer?.done && answer.ttft !== undefined && <div className="ttft">{text.ttft(answer.ttft)}</div>}
               </div>
             </div>
           )
