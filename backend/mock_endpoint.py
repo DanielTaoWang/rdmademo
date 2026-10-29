@@ -1,0 +1,107 @@
+"""A fake OpenAI-compatible streaming chat endpoint for developing without a GPU.
+
+    uv run python mock_endpoint.py --port 18001 --ttft 0.4
+    uv run python mock_endpoint.py --port 18002 --ttft 6 --reasoning
+"""
+
+import argparse
+import asyncio
+import json
+import time
+
+import uvicorn
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, StreamingResponse
+
+REASONING = "Let me look through the document for the relevant part before answering."
+ANSWER = (
+    "This is a **mock answer**. The document covers several points:\n\n"
+    "- the first point, explained briefly\n"
+    "- the second point, with some detail\n"
+    "- a closing remark\n\n"
+    "That is the short version."
+)
+
+
+def create_mock_app(
+    ttft: float = 0.4,
+    tokens_per_s: float = 50,
+    reasoning: bool = False,
+    fail_status: int | None = None,
+    fail_message: str = "mock failure",
+    hang_marker: str | None = None,
+) -> FastAPI:
+    app = FastAPI()
+    app.state.requests = []
+    app.state.cancelled = 0
+
+    @app.post("/v1/chat/completions")
+    async def chat(request: Request):
+        body = await request.json()
+        app.state.requests.append(body)
+        if fail_status:
+            return JSONResponse({"error": {"message": fail_message}}, status_code=fail_status)
+        hang = hang_marker is not None and any(hang_marker in str(m.get("content")) for m in body["messages"])
+        max_tokens = body.get("max_tokens")
+        return StreamingResponse(_stream(app, body["model"], hang, max_tokens), media_type="text/event-stream")
+
+    async def _stream(app, model, hang, max_tokens):
+        completed = False
+        try:
+            await asyncio.sleep(ttft)
+            if hang:
+                await asyncio.Event().wait()
+            pieces = [("reasoning_content", w) for w in _words(REASONING)] if reasoning else []
+            pieces += [("content", w) for w in _words(ANSWER)]
+            if max_tokens is not None:
+                pieces = pieces[:max_tokens]
+            for i, (field, text) in enumerate(pieces):
+                if i:
+                    await asyncio.sleep(1 / tokens_per_s)
+                yield _chunk(model, {field: text})
+            yield _chunk(model, {}, finish_reason="stop")
+            yield "data: [DONE]\n\n"
+            completed = True
+        finally:
+            if not completed:
+                app.state.cancelled += 1
+
+    return app
+
+
+def _words(text):
+    parts = text.split(" ")
+    return [p if i == len(parts) - 1 else p + " " for i, p in enumerate(parts)]
+
+
+def _chunk(model, delta, finish_reason=None):
+    payload = {
+        "id": "mock",
+        "object": "chat.completion.chunk",
+        "created": int(time.time()),
+        "model": model,
+        "choices": [{"index": 0, "delta": delta, "finish_reason": finish_reason}],
+    }
+    return f"data: {json.dumps(payload)}\n\n"
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=18001)
+    parser.add_argument("--ttft", type=float, default=0.4, help="seconds before the first token")
+    parser.add_argument("--tokens-per-s", type=float, default=50)
+    parser.add_argument("--reasoning", action="store_true", help="emit reasoning before the answer")
+    parser.add_argument("--fail-status", type=int, help="answer every request with this HTTP status")
+    parser.add_argument("--fail-message", default="mock failure")
+    parser.add_argument("--hang-marker", help="never answer requests whose messages contain this text")
+    args = parser.parse_args()
+    app = create_mock_app(
+        ttft=args.ttft,
+        tokens_per_s=args.tokens_per_s,
+        reasoning=args.reasoning,
+        fail_status=args.fail_status,
+        fail_message=args.fail_message,
+        hang_marker=args.hang_marker,
+    )
+    uvicorn.run(app, host=args.host, port=args.port)

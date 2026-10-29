@@ -1,0 +1,73 @@
+import asyncio
+import json
+from collections.abc import AsyncIterator, Awaitable, Callable
+
+import httpx
+
+from demo.config import Config, Lane
+from demo.documents import Document
+
+Emit = Callable[[dict], Awaitable[None]]
+
+
+def build_messages(document: Document, question: str) -> list[dict]:
+    # The document must stay the first, byte-identical message: the KV cache only
+    # reuses an identical prefix.
+    return [
+        {"role": "system", "content": document.text},
+        {"role": "user", "content": question},
+    ]
+
+
+async def stream_lane(client: httpx.AsyncClient, config: Config, lane: Lane, messages: list[dict], emit: Emit):
+    body = {
+        "model": lane.model,
+        "messages": messages,
+        "stream": True,
+        "temperature": config.temperature,
+        **config.extra_body,
+    }
+    headers = {"Authorization": f"Bearer {lane.api_key}"} if lane.api_key else {}
+    async with client.stream("POST", f"{lane.base_url.rstrip('/')}/chat/completions", json=body, headers=headers) as r:
+        async for line in r.aiter_lines():
+            if not line.startswith("data:"):
+                continue
+            data = line[5:].strip()
+            if data == "[DONE]":
+                break
+            choices = json.loads(data).get("choices") or []
+            if not choices:
+                continue
+            content = choices[0].get("delta", {}).get("content")
+            if content:
+                await emit({"type": "content", "text": content})
+    await emit({"type": "done"})
+
+
+async def stream_lanes(
+    client: httpx.AsyncClient, config: Config, messages_by_lane: dict[str, list[dict]]
+) -> AsyncIterator[dict]:
+    """Run every lane concurrently and yield their events interleaved as they arrive."""
+    queue: asyncio.Queue[dict | None] = asyncio.Queue()
+
+    async def run(lane: Lane):
+        async def emit(event: dict):
+            await queue.put({"lane": lane.id, **event})
+
+        try:
+            await stream_lane(client, config, lane, messages_by_lane[lane.id], emit)
+        finally:
+            await queue.put(None)
+
+    tasks = [asyncio.create_task(run(lane)) for lane in config.lanes]
+    try:
+        remaining = len(tasks)
+        while remaining:
+            event = await queue.get()
+            if event is None:
+                remaining -= 1
+            else:
+                yield event
+    finally:
+        for task in tasks:
+            task.cancel()

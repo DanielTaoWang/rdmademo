@@ -1,0 +1,21 @@
+# Copy to config.yaml and edit. Endpoint URLs and API keys stay on the backend.
+documents_dir: documents
+
+temperature: 0
+# Passed verbatim on every request to both endpoints (e.g. thinking controls).
+extra_body:
+  reasoning_effort: low
+
+lanes:
+  - id: cached
+    role: cached
+    title: { zh: RDMA 遠端快取, en: RDMA Remote Cache }
+    base_url: http://127.0.0.1:18001/v1
+    model: mock-model
+    api_key: ""
+  - id: uncached
+    role: uncached
+    title: { zh: 無快取, en: No Cache }
+    base_url: http://127.0.0.1:18002/v1
+    model: mock-model
+    api_key: ""

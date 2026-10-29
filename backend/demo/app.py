@@ -1,0 +1,57 @@
+import json
+from contextlib import asynccontextmanager
+
+import httpx
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
+
+from demo.chat import build_messages, stream_lanes
+from demo.config import Config
+from demo.documents import load_documents
+
+
+class ChatRequest(BaseModel):
+    document_id: str
+    language: str
+    question: str
+    history: dict[str, list[dict]] = {}
+
+
+def create_app(config: Config) -> FastAPI:
+    documents = load_documents(config.documents_dir)
+    status = {doc_id: "ready" for doc_id in documents}
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        async with httpx.AsyncClient(timeout=httpx.Timeout(None, connect=5)) as client:
+            app.state.client = client
+            yield
+
+    app = FastAPI(lifespan=lifespan)
+
+    @app.get("/api/lanes")
+    def lanes():
+        return [{"id": lane.id, "role": lane.role, "title": lane.title} for lane in config.lanes]
+
+    @app.get("/api/documents")
+    def list_documents():
+        return [
+            {"id": d.id, "title": d.title, "questions": d.questions, "status": status[d.id]}
+            for d in documents.values()
+        ]
+
+    @app.post("/api/chat")
+    async def chat(request: ChatRequest):
+        document = documents.get(request.document_id)
+        if document is None:
+            raise HTTPException(404, "unknown document")
+        messages = {lane.id: build_messages(document, request.question) for lane in config.lanes}
+
+        async def events():
+            async for event in stream_lanes(app.state.client, config, messages):
+                yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+
+        return StreamingResponse(events(), media_type="text/event-stream")
+
+    return app

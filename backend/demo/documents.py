@@ -1,0 +1,26 @@
+from dataclasses import dataclass
+from pathlib import Path
+
+import yaml
+
+
+@dataclass(frozen=True)
+class Document:
+    id: str
+    text: str
+    title: dict[str, str]
+    questions: list[dict[str, str]]
+
+
+def load_documents(root: Path) -> dict[str, Document]:
+    """Each document is a folder holding document.md (English text) and meta.yaml."""
+    documents = {}
+    for folder in sorted(p for p in root.iterdir() if p.is_dir()):
+        meta = yaml.safe_load((folder / "meta.yaml").read_text(encoding="utf-8"))
+        documents[folder.name] = Document(
+            id=folder.name,
+            text=(folder / "document.md").read_text(encoding="utf-8"),
+            title=meta["title"],
+            questions=meta.get("questions", []),
+        )
+    return documents
