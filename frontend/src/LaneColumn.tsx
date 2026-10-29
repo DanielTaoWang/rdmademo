@@ -35,6 +35,13 @@ export function LaneColumn({ lane, turns, language }: Props) {
                   !answer?.done && <Loading />
                 )}
                 {answer?.done && answer.ttft !== undefined && <div className="ttft">{text.ttft(answer.ttft)}</div>}
+                {answer?.error && (
+                  <div className="error">
+                    {answer.error.code === 'context_length'
+                      ? text.contextLength
+                      : `${text.laneError}${answer.error.message}`}
+                  </div>
+                )}
               </div>
             </div>
           )
