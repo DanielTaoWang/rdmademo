@@ -12,7 +12,7 @@ export default function App() {
   const [busy, setBusy] = useState(false)
   const [documentId, setDocumentId] = useState<string>()
   const abort = useRef<AbortController | null>(null)
-  const language: Language = 'zh'
+  const [language, setLanguage] = useState<Language>('zh')
   const document = documents.find((d) => d.id === documentId)
   const ready = document?.status === 'ready'
 
@@ -94,6 +94,14 @@ export default function App() {
         <button type="button" onClick={newConversation}>
           {text.newConversation}
         </button>
+        <span className="spacer" />
+        <div className="lang-switch" role="group" aria-label="language">
+          {(['zh', 'en'] as const).map((lang) => (
+            <button key={lang} type="button" aria-pressed={language === lang} onClick={() => setLanguage(lang)}>
+              {lang === 'zh' ? '中文' : 'English'}
+            </button>
+          ))}
+        </div>
       </header>
       <main className="lanes">
         {lanes.map((lane) => (

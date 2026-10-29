@@ -5,6 +5,8 @@ from contextlib import asynccontextmanager
 import httpx
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
+from typing import Literal
+
 from pydantic import BaseModel
 
 from demo.chat import Turn, build_messages, stream_lanes
@@ -15,13 +17,13 @@ from demo.warmup import warm_documents
 
 class HistoryTurn(BaseModel):
     question: str
-    language: str
+    language: Literal["zh", "en"]
     answer: str
 
 
 class ChatRequest(BaseModel):
     document_id: str
-    language: str
+    language: Literal["zh", "en"]
     question: str
     # Per lane: that lane's own past turns.
     history: dict[str, list[HistoryTurn]] = {}

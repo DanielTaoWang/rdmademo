@@ -30,8 +30,16 @@ def build_messages(document: Document, history: list[Turn], question: str, langu
     return messages
 
 
+LANGUAGE_INSTRUCTIONS = {
+    "zh": "請用繁體中文回答。",
+    "en": "Please answer in English.",
+}
+
+
 def user_message(question: str, language: str) -> str:
-    return question
+    # The answer-language instruction lives after the document, never before it, so both
+    # UI languages share the same cached prefix.
+    return f"{question}\n\n{LANGUAGE_INSTRUCTIONS[language]}"
 
 
 async def stream_lane(client: httpx.AsyncClient, config: Config, lane: Lane, messages: list[dict], emit: Emit):
