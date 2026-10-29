@@ -60,7 +60,7 @@ Status: ready-for-agent
 **設定檔(後端)**
 
 - 兩欄,各有:角色(有快取 / 無快取)、端點網址、模型名稱、API key、中英欄位標題。
-- 生成參數:temperature 固定 0;不設 `max_tokens`(上限會直接截斷回答);思考相關參數(強度 low)以「額外請求欄位」原樣轉傳給端點。Qwen 系列實際接受的欄位(`reasoning_effort` 或 `chat_template_kwargs`)需接上真實端點後確認,因此做成可設定的轉傳,不寫死。
+- 生成參數:temperature 固定 0;不設 `max_tokens`(上限會直接截斷回答);思考相關參數(強度 low)以「額外請求欄位」原樣轉傳給端點。思考強度的欄位已確認為 `reasoning_effort`,預設 `low`。
 - 文件資料夾位置。
 
 **提示組成(快取成立的前提)**
@@ -136,4 +136,3 @@ Status: ready-for-agent
 - demo 成立的前提在端點那邊:如果無快取欄開著 vLLM 預設的 automatic prefix caching,多輪對話或重複提問會直接命中 GPU 上的 prefix cache,兩欄就看不出差距。網站本身無法偵測這件事,README 必須寫清楚。
 - 每份文件約 15k tokens 時,評測結果是有快取約 0.37 s、無快取約 5.8 s(並發 1),這是展示效果的參考值。
 - LMCache 以 chunk 為單位快取,文件結尾不滿一個 chunk 的部分每次都會重算,各次相同,不影響對比。
-- 思考強度參數的實際欄位名稱尚未確認,接上真實端點時要驗證。
