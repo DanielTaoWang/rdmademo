@@ -101,16 +101,21 @@ def make_stack(documents_dir):
     """Start mocks + backend. Usage: with make_stack(cached={...}, uncached={...}) as stack."""
 
     @contextmanager
-    def _make(cached=None, uncached=None, config_extra=None, cached_url=None, uncached_url=None, wait=True):
+    def _make(
+        cached=None, uncached=None, config_extra=None, cached_url=None, uncached_url=None, wait=True, lane_extra=None
+    ):
         cached_app = create_mock_app(**{"ttft": 0.05, **(cached or {})})
         uncached_app = create_mock_app(**{"ttft": 0.3, **(uncached or {})})
+        lane_extra = lane_extra or {}
         with serve(cached_app) as cu, serve(uncached_app) as uu:
             config = Config.from_dict(
                 {
                     "documents_dir": str(documents_dir),
                     "lanes": [
-                        lane_config("cached", "cached", (cached_url or cu) + "/v1"),
-                        lane_config("uncached", "uncached", (uncached_url or uu) + "/v1"),
+                        lane_config("cached", "cached", (cached_url or cu) + "/v1", **lane_extra.get("cached", {})),
+                        lane_config(
+                            "uncached", "uncached", (uncached_url or uu) + "/v1", **lane_extra.get("uncached", {})
+                        ),
                     ],
                     **(config_extra or {}),
                 }

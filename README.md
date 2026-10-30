@@ -27,6 +27,9 @@ docker compose up --build
 | `lanes[].base_url` | OpenAI 相容 API 網址,含 `/v1` |
 | `lanes[].model` | 模型名稱 |
 | `lanes[].api_key` | 可留空 |
+| `lanes[].reset_prefix_cache` | 每次提問前清掉端點 GPU 與 CPU 層的快取,只留 SSD 等儲存層,讓有快取欄一定從儲存層讀回。端點的 vLLM 要設 `VLLM_SERVER_DEV_MODE=1`。預設 false |
+| `lanes[].random_cache_salt` | 每次請求帶隨機 `cache_salt`,讓這一欄永遠從頭算,不會命中任何快取。預設 false |
+| `cache_reset_timeout` | 端點回報忙碌(`success: false`)時,清除快取最多重試幾秒,預設 10。逾時則該欄顯示錯誤 |
 
 端點網址與 API key 只存在後端,不會送到瀏覽器。不設 `max_tokens`。
 

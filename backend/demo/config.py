@@ -13,6 +13,11 @@ class Lane:
     base_url: str
     model: str
     api_key: str = ""
+    # Clear the endpoint's GPU and CPU cache before every question, so a cached lane has
+    # to load from its storage tier instead of answering from GPU memory.
+    reset_prefix_cache: bool = False
+    # Send a fresh cache_salt with every request, so the lane always computes from scratch.
+    random_cache_salt: bool = False
 
 
 @dataclass(frozen=True)
@@ -24,6 +29,8 @@ class Config:
     extra_body: dict[str, Any] = field(default_factory=dict)
     # Seconds of endpoint silence before a document's warmup counts as failed.
     warmup_timeout: float = 300
+    # Seconds to keep retrying a cache reset the endpoint reports as busy.
+    cache_reset_timeout: float = 10
 
     @classmethod
     def from_dict(cls, data: dict, base_dir: Path = Path(".")) -> "Config":
@@ -33,6 +40,7 @@ class Config:
             temperature=data.get("temperature", 0),
             extra_body=data.get("extra_body") or {},
             warmup_timeout=data.get("warmup_timeout", 300),
+            cache_reset_timeout=data.get("cache_reset_timeout", 10),
         )
 
 

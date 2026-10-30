@@ -33,15 +33,31 @@ def create_mock_app(
     hang_marker: str | None = None,
     error_chunk: str | None = None,
     garbage_chunk: bool = False,
+    reset_status: int = 200,
+    reset_busy: int = 0,
+    reset_delay: float = 0,
 ) -> FastAPI:
     app = FastAPI()
     app.state.requests = []
     app.state.cancelled = 0
+    # (perf_counter time, "reset" | "chat", query params) for ordering checks.
+    app.state.log = []
+
+    @app.post("/reset_prefix_cache")
+    async def reset_prefix_cache(request: Request):
+        # Like vLLM's dev-mode route: {"success": false} while blocks are still busy.
+        await asyncio.sleep(reset_delay)
+        app.state.log.append((time.perf_counter(), "reset", dict(request.query_params)))
+        if reset_status != 200:
+            return JSONResponse({"detail": "Not Found"}, status_code=reset_status)
+        resets = sum(1 for _, kind, _ in app.state.log if kind == "reset")
+        return {"success": resets > reset_busy}
 
     @app.post("/v1/chat/completions")
     async def chat(request: Request):
         body = await request.json()
         app.state.requests.append(body)
+        app.state.log.append((time.perf_counter(), "chat", {}))
         if fail_status:
             return JSONResponse({"error": {"message": fail_message}}, status_code=fail_status)
         hang = hang_marker is not None and any(hang_marker in str(m.get("content")) for m in body["messages"])

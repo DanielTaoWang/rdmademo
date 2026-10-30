@@ -1,5 +1,6 @@
 import asyncio
 import json
+import secrets
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
@@ -42,6 +43,42 @@ def user_message(question: str, language: str) -> str:
     return f"{question}\n\n{LANGUAGE_INSTRUCTIONS[language]}"
 
 
+class CacheResetError(Exception):
+    pass
+
+
+def endpoint_root(lane: Lane) -> str:
+    """The server root of a lane's OpenAI-compatible base URL (".../v1" -> "...")."""
+    base = lane.base_url.rstrip("/")
+    return base.removesuffix("/v1")
+
+
+async def reset_prefix_cache(client: httpx.AsyncClient, config: Config, lane: Lane):
+    """Clear the endpoint's GPU prefix cache and its connector's CPU tier, keeping storage tiers.
+
+    vLLM serves this only with VLLM_SERVER_DEV_MODE=1, and answers {"success": false}
+    while blocks are still held (running requests, in-flight offload writes); retry then.
+    """
+    headers = {"Authorization": f"Bearer {lane.api_key}"} if lane.api_key else {}
+    deadline = time.monotonic() + config.cache_reset_timeout
+    while True:
+        try:
+            r = await client.post(
+                f"{endpoint_root(lane)}/reset_prefix_cache",
+                params={"reset_external": "true"},
+                headers=headers,
+            )
+        except httpx.HTTPError as error:
+            raise CacheResetError(f"reset_prefix_cache failed: {error or type(error).__name__}") from error
+        if r.status_code != 200:
+            raise CacheResetError(f"reset_prefix_cache returned HTTP {r.status_code}")
+        if r.json().get("success"):
+            return
+        if time.monotonic() >= deadline:
+            raise CacheResetError(f"reset_prefix_cache still busy after {config.cache_reset_timeout:g} s")
+        await asyncio.sleep(0.1)
+
+
 async def stream_lane(client: httpx.AsyncClient, config: Config, lane: Lane, messages: list[dict], emit: Emit):
     body = {
         "model": lane.model,
@@ -50,6 +87,8 @@ async def stream_lane(client: httpx.AsyncClient, config: Config, lane: Lane, mes
         "temperature": config.temperature,
         **config.extra_body,
     }
+    if lane.random_cache_salt:
+        body["cache_salt"] = secrets.token_urlsafe(32)
     headers = {"Authorization": f"Bearer {lane.api_key}"} if lane.api_key else {}
     started = time.perf_counter()
     first_token = True
@@ -104,10 +143,22 @@ async def stream_lanes(
     """Run every lane concurrently and yield their events interleaved as they arrive."""
     queue: asyncio.Queue[dict | None] = asyncio.Queue()
 
+    # Every reset finishes before any lane asks: on a shared endpoint, a reset cannot
+    # succeed while another lane's request is running.
+    to_reset = [lane for lane in config.lanes if lane.reset_prefix_cache]
+    outcomes = await asyncio.gather(
+        *(reset_prefix_cache(client, config, lane) for lane in to_reset), return_exceptions=True
+    )
+    reset_errors = {lane.id: o for lane, o in zip(to_reset, outcomes) if isinstance(o, BaseException)}
+
     async def run(lane: Lane):
         async def emit(event: dict):
             await queue.put({"lane": lane.id, **event})
 
+        if lane.id in reset_errors:
+            await emit({"type": "error", "code": "cache_reset_failed", "message": str(reset_errors[lane.id])})
+            await queue.put(None)
+            return
         try:
             await stream_lane(client, config, lane, messages_by_lane[lane.id], emit)
         except (httpx.ConnectError, httpx.ConnectTimeout) as error:
