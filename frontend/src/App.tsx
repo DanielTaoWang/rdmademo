@@ -78,7 +78,7 @@ export default function App() {
   const presetButtons = (className: string) => (
     <div className={`presets ${className}`}>
       {presets.map((q) => (
-        <button key={q} type="button" disabled={busy || !ready} onClick={() => ask(q)}>
+        <button key={q} type="button" className="control" disabled={busy || !ready} onClick={() => ask(q)}>
           {q}
         </button>
       ))}
@@ -88,7 +88,8 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <select value={documentId ?? ''} onChange={(e) => chooseDocument(e.target.value)} aria-label="document">
+        <span className="brand">RDMA KV Cache Demo</span>
+        <select className="control" value={documentId ?? ''} onChange={(e) => chooseDocument(e.target.value)} aria-label="document">
           {documents.map((d) => (
             <option key={d.id} value={d.id} disabled={d.status !== 'ready'}>
               {d.title[language]}
@@ -97,13 +98,13 @@ export default function App() {
             </option>
           ))}
         </select>
-        <button type="button" onClick={newConversation}>
+        <button type="button" className="control" onClick={newConversation}>
           {text.newConversation}
         </button>
         <span className="spacer" />
         <div className="lang-switch" role="group" aria-label="language">
           {(['zh', 'en'] as const).map((lang) => (
-            <button key={lang} type="button" aria-pressed={language === lang} onClick={() => setLanguage(lang)}>
+            <button key={lang} type="button" className="control" aria-pressed={language === lang} onClick={() => setLanguage(lang)}>
               {lang === 'zh' ? '中文' : 'English'}
             </button>
           ))}
@@ -122,19 +123,21 @@ export default function App() {
           </div>
         ))}
       </main>
-      {turns.length > 0 && presetButtons('compact')}
-      <form
-        className="composer"
-        onSubmit={(e) => {
-          e.preventDefault()
-          ask(input)
-        }}
-      >
-        <input value={input} onChange={(e) => setInput(e.target.value)} placeholder={text.placeholder} />
-        <button type="submit" disabled={busy || !ready || !input.trim()}>
-          {text.send}
-        </button>
-      </form>
+      <footer className="footer">
+        {turns.length > 0 && presetButtons('compact')}
+        <form
+          className="composer"
+          onSubmit={(e) => {
+            e.preventDefault()
+            ask(input)
+          }}
+        >
+          <input value={input} onChange={(e) => setInput(e.target.value)} placeholder={text.placeholder} />
+          <button type="submit" className="send" disabled={busy || !ready || !input.trim()}>
+            {text.send}
+          </button>
+        </form>
+      </footer>
     </div>
   )
 }
