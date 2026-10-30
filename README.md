@@ -68,7 +68,7 @@ cp config.example.yaml config.yaml        # 預設指向 18001 / 18002 的模擬
 cd backend && uv sync
 uv run python mock_endpoint.py --port 18001 --ttft 0.4 --reasoning   # 有快取欄
 uv run python mock_endpoint.py --port 18002 --ttft 6 --reasoning     # 無快取欄
-uv run python start.py                   # 後端 http://localhost:8000,改程式會自動重啟
+uv run python start.py                   # 後端 http://localhost:8000,改程式或 config.yaml 會自動重啟
 
 cd frontend && npm install && npm run dev  # http://localhost:5173,/api 轉給 8000
 ```

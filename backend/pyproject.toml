@@ -10,7 +10,11 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pytest>=8", "pyright>=1.1.380"]
+dev = [
+    "pytest>=8",
+    "pyright>=1.1.380",
+    "watchfiles>=1.3.0",
+]
 
 [tool.uv]
 package = false

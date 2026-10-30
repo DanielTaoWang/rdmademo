@@ -1,6 +1,6 @@
 """Start the demo backend for development.
 
-    uv run python start.py              # http://localhost:8000, reloads on code changes
+    uv run python start.py              # http://localhost:8000, reloads on code or config changes
     uv run python start.py --port 9000 --config ../other.yaml
 """
 
@@ -20,13 +20,17 @@ if __name__ == "__main__":
 
     # demo.main resolves its default paths from the working directory.
     here = Path(__file__).resolve().parent
-    if args.config:
-        os.environ["DEMO_CONFIG"] = str(Path(args.config).resolve())
+    config = Path(args.config).resolve() if args.config else here.parent / "config.yaml"
+    os.environ["DEMO_CONFIG"] = str(config)
     os.chdir(here)
     uvicorn.run(
         "demo.main:app",
         host=args.host,
         port=args.port,
         reload=not args.no_reload,
-        reload_dirs=[str(here / "demo")],
+        # Restart on backend code or config changes. Watching the config's folder needs
+        # watchfiles (a dev dependency); the excludes keep the rest of that folder quiet.
+        reload_dirs=[str(here / "demo"), str(config.parent)],
+        reload_includes=[config.name],
+        reload_excludes=[str(here / ".venv"), str(here / "tests"), str(here.parent / "frontend")],
     )
