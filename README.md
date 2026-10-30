@@ -68,10 +68,12 @@ cp config.example.yaml config.yaml        # 預設指向 18001 / 18002 的模擬
 cd backend && uv sync
 uv run python mock_endpoint.py --port 18001 --ttft 0.4 --reasoning   # 有快取欄
 uv run python mock_endpoint.py --port 18002 --ttft 6 --reasoning     # 無快取欄
-uv run uvicorn demo.main:app --port 8000
+uv run python start.py                   # 後端 http://localhost:8000,改程式會自動重啟
 
 cd frontend && npm install && npm run dev  # http://localhost:5173,/api 轉給 8000
 ```
+
+`start.py` 在哪個目錄執行都可以,選項有 `--port`、`--config`、`--no-reload`。前端先 `npm run build` 過的話,8000 也直接提供網頁。
 
 `mock_endpoint.py --help` 列出其他選項:輸出速度、回傳錯誤、永不回應。
 
