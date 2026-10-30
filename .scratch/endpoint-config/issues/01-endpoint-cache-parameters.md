@@ -4,17 +4,36 @@ Status: needs-triage
 
 ## 問題
 
-demo 是否成立,取決於兩個推論端點的快取設定。這不屬於 demo 網站的範圍,但要另外討論並定案。
+demo 是否成立,取決於推論端點的快取設定。這不屬於 demo 網站的範圍,但要另外討論並定案。
 
-- **無快取欄**:vLLM 預設開啟 automatic prefix caching,算過的 KV 會留在 GPU。多輪對話的第 2 輪起,或同一份文件被再次提問時,會直接命中 GPU prefix cache,TTFT 從約 6 s 降到約 0.1 s,兩欄就看不出差異。候選做法:`--no-enable-prefix-caching`。
-- **有快取欄**:如果 GPU prefix cache 夠大,文件會直接從 GPU 命中,觀眾看到的是 GPU 的速度,不是 RDMA 遠端快取的速度。
+- **有快取欄**:vLLM 的 prefix cache 會把文件的 KV 留在 GPU。demo 一直問同一份文件,每次都從 GPU 命中,觀眾看到的是 GPU 的速度,不是 SSD 或 RDMA 的速度。評測時用 `--kv-cache-memory-bytes` 加輪流送多份文件擠掉舊的,但 demo 無法控制提問順序,這招擋不住。
+- **無快取欄**:同理,第二次提問同一份文件會命中 GPU,看不出差異。
 
-## 目前構想
+## 已驗證做法(2026-10-30,114 上實測)
 
-使用者的構想是**模擬 GPU 不足的情況**,類似評測報告中「GPU KV 容量校準」的做法(`--kv-cache-memory-bytes`)。
+**有快取欄:vLLM 內建 offload + 每次提問前清掉 GPU 與 CPU 層,只留 SSD。**
 
-## 待討論
+- vLLM v0.28.0,`unsloth/Qwen3.8-27B-FP8`,保留 `--enable-prefix-caching` 與 `--mamba-cache-mode align`(hybrid 模型的已驗證組合;不要用 `--no-enable-prefix-caching`,在 hybrid 模型上無人驗證)。
+- `--kv-transfer-config '{"kv_connector":"OffloadingConnector","kv_role":"kv_both","kv_connector_extra_config":{"spec_name":"TieringOffloadingSpec","cpu_bytes_to_use":25769803776,"eviction_policy":"lru","secondary_tiers":[{"type":"fs","root_dir":"/kvoffload"}]}}'`,`/kvoffload` 掛在 nvme0n1。
+- `VLLM_SERVER_DEV_MODE=1`,開放 `POST /reset_prefix_cache?reset_external=true`。依 0.28.0 原始碼,它清掉 GPU prefix cache 與 offload 的 CPU 層;fs 這類 secondary tier 刻意不清(`v1/kv_offload/tiering/manager.py` 的 `reset_cache`)。
+- 不用 LMCache:LMCache 0.5.3 / 0.5.4 的 MP 模式在 hybrid 模型 + vLLM ≥ 0.26 有未修的 bug(LMCache #4701),從硬碟讀回後回答可能錯誤。
+- MTP(`--speculative-config`)測試時關閉,與 offload 併用尚未驗證。
 
-- 無快取欄要關閉 prefix cache,還是同樣用縮小 GPU KV 的方式?
-- 有快取欄的 GPU KV 容量要怎麼校準?demo 現場無法控制提問順序,也有多輪對話,這和評測時的 tile 順序不同。
+實測(The Time Machine 文件,14,833 tokens,temperature 0):
+
+| 請求 | TTFT | 說明 |
+| --- | --- | --- |
+| 冷(完整計算) | 5.44 s | 寫入 fs 層 2.51 GB |
+| 清除後(從 SSD 讀) | 1.04 s / 1.09 s | fs 層命中 24 個 chunk、讀 1.34 GB;12,800 tokens 由外部快取命中,其餘重算 |
+| 不清除(GPU 命中,對照) | 0.48 s | GPU prefix cache 命中 13,600 tokens |
+
+四次的回答逐字相同,從 SSD 讀回的 KV 正確。
+
+## 待辦
+
+- 確認 SSD 讀取是實體讀碟,不是 page cache(請求 2、4 時 `iostat` 應有約 1.3 GB 讀取)。
+- 1.04 s 中約 2,000 tokens 是重算;文件長度若對齊 offload 的 block 大小,可能再降低,未測。
+- 無快取欄的做法:每次請求帶隨機 `cache_salt`(已實測,同一份文件 5.0 s 冷 vs 0.4 s 命中),或另開一台不接 offload 的 vLLM 並同樣每次清 GPU。
+- demo 後端:提問前對有快取欄呼叫 `reset_prefix_cache?reset_external=true`。
+- 多欄(SSD / USB / 無快取)需各自一台 vLLM 或 GPU,否則同時送出會互搶運算。
 - 定案後寫入 README 的「端點需求」。
