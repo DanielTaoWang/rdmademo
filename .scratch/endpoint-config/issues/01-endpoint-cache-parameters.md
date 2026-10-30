@@ -29,10 +29,11 @@ demo 是否成立,取決於推論端點的快取設定。這不屬於 demo 網�
 
 四次的回答逐字相同,從 SSD 讀回的 KV 正確。
 
+`iostat -dmx 1 nvme0n1` 確認是實體讀碟,不是 page cache:請求 2、4 各在 1 秒內讀 1,275 MiB(10,200 次 × 128 KB),與 metrics 的 fs 讀取 1,336,934,400 bytes 完全相同,`%util` 18–22%;請求 1 寫入約 2,390 MiB,與 fs 寫入量相符;請求 3 無讀取。
+
 ## 待辦
 
-- 確認 SSD 讀取是實體讀碟,不是 page cache(請求 2、4 時 `iostat` 應有約 1.3 GB 讀取)。
-- 1.04 s 中約 2,000 tokens 是重算;文件長度若對齊 offload 的 block 大小,可能再降低,未測。
+- 1.04 s 中約 2,000 tokens 是重算(SSD 讀取 1.3 GB 在 1 秒內完成,不是瓶頸);文件長度若對齊 offload 的 block 大小,可能再降低,未測。
 - 無快取欄的做法:每次請求帶隨機 `cache_salt`(已實測,同一份文件 5.0 s 冷 vs 0.4 s 命中),或另開一台不接 offload 的 vLLM 並同樣每次清 GPU。
 - demo 後端:提問前對有快取欄呼叫 `reset_prefix_cache?reset_external=true`。
 - 多欄(SSD / USB / 無快取)需各自一台 vLLM 或 GPU,否則同時送出會互搶運算。
