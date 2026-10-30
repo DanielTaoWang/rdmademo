@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { fetchDocuments, fetchLanes, streamChat, type DocumentInfo, type LaneInfo, type Language } from './api'
-import { LaneColumn } from './LaneColumn'
+import { AnswerCard } from './AnswerCard'
 import { t } from './i18n'
 import { applyEvent, laneHistory, type Turn } from './turns'
 
@@ -12,6 +12,7 @@ export default function App() {
   const [busy, setBusy] = useState(false)
   const [documentId, setDocumentId] = useState<string>()
   const abort = useRef<AbortController | null>(null)
+  const latestTurn = useRef<HTMLDivElement>(null)
   const [language, setLanguage] = useState<Language>('zh')
   const document = documents.find((d) => d.id === documentId)
   const ready = document?.status === 'ready'
@@ -33,6 +34,11 @@ export default function App() {
     const timer = setInterval(load, 1000)
     return () => clearInterval(timer)
   }, [warming])
+
+  // Bring each new question into view; its answers then stream below it.
+  useEffect(() => {
+    latestTurn.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [turns.length])
 
   async function ask(question: string) {
     if (!document || !ready || busy || !question.trim()) return
@@ -103,11 +109,18 @@ export default function App() {
           ))}
         </div>
       </header>
-      <main className="lanes">
-        {lanes.map((lane) => (
-          <LaneColumn key={lane.id} lane={lane} turns={turns} language={language} />
-        ))}
+      <main className="thread">
         {turns.length === 0 && presetButtons('center')}
+        {turns.map((turn, i) => (
+          <div className="turn" key={i} ref={i === turns.length - 1 ? latestTurn : undefined}>
+            <div className="question">{turn.question}</div>
+            <div className="answers">
+              {lanes.map((lane) => (
+                <AnswerCard key={lane.id} lane={lane} answer={turn.answers[lane.id]} language={language} />
+              ))}
+            </div>
+          </div>
+        ))}
       </main>
       {turns.length > 0 && presetButtons('compact')}
       <form

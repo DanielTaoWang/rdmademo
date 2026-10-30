@@ -11,8 +11,9 @@ test.beforeEach(async ({ page }) => {
 test('a preset question streams in both lanes and the cached lane answers first', async ({ page }) => {
   await page.getByRole('button', { name: '這篇在講什麼?' }).click()
 
-  await expect(page.locator(`${cached} .question`)).toHaveText('這篇在講什麼?')
-  await expect(page.locator(`${uncached} .question`)).toHaveText('這篇在講什麼?')
+  // The question appears once, in its own box, above one answer box per lane.
+  await expect(page.locator('.turn .question')).toHaveText('這篇在講什麼?')
+  await expect(page.locator(`${cached} .question, ${uncached} .question`)).toHaveCount(0)
   await expect(page.locator(`${cached} .content`)).toBeVisible()
   await expect(page.locator(`${uncached} .content`)).toHaveCount(0)
   await expect(page.locator(`${uncached} .loading`)).toBeVisible()
@@ -25,10 +26,24 @@ test('a preset question streams in both lanes and the cached lane answers first'
 test('switching to English translates the interface and preset questions', async ({ page }) => {
   await page.getByRole('button', { name: 'English' }).click()
 
-  await expect(page.locator(`${cached} .lane-title`)).toHaveText('RDMA Remote Cache')
-  await expect(page.getByRole('button', { name: 'What is this about?' })).toBeVisible()
   await expect(page.getByPlaceholder('Ask a question')).toBeVisible()
   await expect(page.getByRole('option', { name: 'Test document' })).toBeAttached()
+  await page.getByRole('button', { name: 'What is this about?' }).click()
+  await expect(page.locator(`${cached} .lane-title`)).toHaveText('RDMA Remote Cache')
+})
+
+test('every turn adds a question box and a row of fixed-height answer boxes', async ({ page }) => {
+  for (const question of ['First', 'Second']) {
+    await page.getByPlaceholder('輸入提問').fill(question)
+    await page.getByRole('button', { name: '送出' }).click()
+    await expect(page.locator(`.turn:last-child ${uncached} .ttft`)).toBeVisible({ timeout: 10_000 })
+  }
+
+  await expect(page.locator('.turn .question')).toHaveText(['First', 'Second'])
+  await expect(page.locator(`.turn:first-child ${cached} .content`)).toBeVisible()
+  const heights = await page.locator('.answer-card').evaluateAll((cards) => cards.map((c) => c.clientHeight))
+  expect(heights).toHaveLength(4)
+  expect(new Set(heights).size).toBe(1)
 })
 
 test('a document still warming up cannot be selected', async ({ page }) => {
@@ -40,7 +55,7 @@ test('a document still warming up cannot be selected', async ({ page }) => {
 test('new conversation clears both lanes', async ({ page }) => {
   await page.getByPlaceholder('輸入提問').fill('Hello')
   await page.getByRole('button', { name: '送出' }).click()
-  await expect(page.locator(`${cached} .turn`)).toHaveCount(1)
+  await expect(page.locator('.turn')).toHaveCount(1)
 
   await page.getByRole('button', { name: '新對話' }).click()
 
