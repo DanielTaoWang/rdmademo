@@ -1,14 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
-import { fetchDocuments, fetchLanes, streamChat, type DocumentInfo, type LaneInfo, type Language } from './api'
-import { AnswerCard } from './AnswerCard'
-import { t } from './i18n'
+import { streamChat } from './apis/chat'
+import { fetchDocuments, type DocumentInfo } from './apis/documents'
+import { fetchLanes, type LaneInfo } from './apis/lanes'
+import type { Language } from './apis/types'
+import { Composer } from './components/Composer'
+import { ConversationTurn } from './components/ConversationTurn'
+import { PresetQuestions } from './components/PresetQuestions'
+import { TopBar } from './components/TopBar'
 import { applyEvent, laneHistory, type Turn } from './turns'
+import './App.css'
 
 export default function App() {
   const [lanes, setLanes] = useState<LaneInfo[]>([])
   const [documents, setDocuments] = useState<DocumentInfo[]>([])
   const [turns, setTurns] = useState<Turn[]>([])
-  const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [documentId, setDocumentId] = useState<string>()
   const abort = useRef<AbortController | null>(null)
@@ -45,7 +50,6 @@ export default function App() {
     const history = Object.fromEntries(lanes.map((lane) => [lane.id, laneHistory(turns, lane.id)]))
     const controller = new AbortController()
     abort.current = controller
-    setInput('')
     setBusy(true)
     setTurns((t) => [...t, { question, language, answers: {} }])
     try {
@@ -73,70 +77,34 @@ export default function App() {
     setDocumentId(id)
   }
 
-  const text = t(language)
   const presets = document?.questions.map((q) => q[language]) ?? []
-  const presetButtons = (className: string) => (
-    <div className={`presets ${className}`}>
-      {presets.map((q) => (
-        <button key={q} type="button" className="control" disabled={busy || !ready} onClick={() => ask(q)}>
-          {q}
-        </button>
-      ))}
-    </div>
-  )
+  const canAsk = ready && !busy
 
   return (
     <div className="app">
-      <header className="topbar">
-        <span className="brand">RDMA KV Cache Demo</span>
-        <select className="control" value={documentId ?? ''} onChange={(e) => chooseDocument(e.target.value)} aria-label="document">
-          {documents.map((d) => (
-            <option key={d.id} value={d.id} disabled={d.status !== 'ready'}>
-              {d.title[language]}
-              {d.status === 'warming' && ` (${text.warming})`}
-              {d.status === 'failed' && ` (${text.failed})`}
-            </option>
-          ))}
-        </select>
-        <button type="button" className="control" onClick={newConversation}>
-          {text.newConversation}
-        </button>
-        <span className="spacer" />
-        <div className="lang-switch" role="group" aria-label="language">
-          {(['zh', 'en'] as const).map((lang) => (
-            <button key={lang} type="button" className="control" aria-pressed={language === lang} onClick={() => setLanguage(lang)}>
-              {lang === 'zh' ? '中文' : 'English'}
-            </button>
-          ))}
-        </div>
-      </header>
+      <TopBar
+        documents={documents}
+        documentId={documentId}
+        onChooseDocument={chooseDocument}
+        onNewConversation={newConversation}
+        language={language}
+        onChooseLanguage={setLanguage}
+      />
       <main className="thread">
-        {turns.length === 0 && presetButtons('center')}
+        {turns.length === 0 && <PresetQuestions questions={presets} disabled={!canAsk} onAsk={ask} variant="center" />}
         {turns.map((turn, i) => (
-          <div className="turn" key={i} ref={i === turns.length - 1 ? latestTurn : undefined}>
-            <div className="question">{turn.question}</div>
-            <div className="answers">
-              {lanes.map((lane) => (
-                <AnswerCard key={lane.id} lane={lane} answer={turn.answers[lane.id]} language={language} />
-              ))}
-            </div>
-          </div>
+          <ConversationTurn
+            key={i}
+            ref={i === turns.length - 1 ? latestTurn : undefined}
+            turn={turn}
+            lanes={lanes}
+            language={language}
+          />
         ))}
       </main>
       <footer className="footer">
-        {turns.length > 0 && presetButtons('compact')}
-        <form
-          className="composer"
-          onSubmit={(e) => {
-            e.preventDefault()
-            ask(input)
-          }}
-        >
-          <input value={input} onChange={(e) => setInput(e.target.value)} placeholder={text.placeholder} />
-          <button type="submit" className="send" disabled={busy || !ready || !input.trim()}>
-            {text.send}
-          </button>
-        </form>
+        {turns.length > 0 && <PresetQuestions questions={presets} disabled={!canAsk} onAsk={ask} variant="compact" />}
+        <Composer language={language} disabled={!canAsk} onAsk={ask} />
       </footer>
     </div>
   )

@@ -1,8 +1,11 @@
 import { useEffect, useRef } from 'react'
 import Markdown from 'react-markdown'
-import type { LaneInfo, Language } from './api'
-import { t } from './i18n'
-import type { LaneAnswer } from './turns'
+import type { LaneInfo } from '../../apis/lanes'
+import type { Language } from '../../apis/types'
+import { t } from '../../i18n'
+import type { LaneAnswer } from '../../turns'
+import { Loading } from '../Loading'
+import './index.css'
 
 interface Props {
   lane: LaneInfo
@@ -56,15 +59,5 @@ export function AnswerCard({ lane, answer, language }: Props) {
         )}
       </div>
     </section>
-  )
-}
-
-function Loading() {
-  return (
-    <div className="loading" aria-label="loading">
-      <span />
-      <span />
-      <span />
-    </div>
   )
 }

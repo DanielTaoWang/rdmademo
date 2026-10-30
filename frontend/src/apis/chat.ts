@@ -1,18 +1,4 @@
-export type Language = 'zh' | 'en'
-export type Localized = Record<Language, string>
-
-export interface LaneInfo {
-  id: string
-  role: 'cached' | 'uncached'
-  title: Localized
-}
-
-export interface DocumentInfo {
-  id: string
-  title: Localized
-  questions: Localized[]
-  status: 'warming' | 'ready' | 'failed'
-}
+import type { Language } from './types'
 
 export interface HistoryTurn {
   question: string
@@ -32,14 +18,6 @@ export type LaneEvent =
   | { lane: string; type: 'ttft'; seconds: number }
   | { lane: string; type: 'done' }
   | { lane: string; type: 'error'; code: string; message: string }
-
-export async function fetchLanes(): Promise<LaneInfo[]> {
-  return (await fetch('/api/lanes')).json()
-}
-
-export async function fetchDocuments(): Promise<DocumentInfo[]> {
-  return (await fetch('/api/documents')).json()
-}
 
 export async function streamChat(body: ChatRequest, onEvent: (e: LaneEvent) => void, signal: AbortSignal) {
   const response = await fetch('/api/chat', {

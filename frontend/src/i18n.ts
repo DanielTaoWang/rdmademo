@@ -1,4 +1,4 @@
-import type { Language } from './api'
+import type { Language } from './apis/types'
 
 const strings = {
   zh: {

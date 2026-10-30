@@ -1,4 +1,5 @@
-import type { HistoryTurn, Language, LaneEvent } from './api'
+import type { HistoryTurn, LaneEvent } from './apis/chat'
+import type { Language } from './apis/types'
 
 export interface LaneAnswer {
   content: string
