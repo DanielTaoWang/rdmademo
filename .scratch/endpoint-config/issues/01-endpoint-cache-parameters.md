@@ -17,7 +17,17 @@ demo 是否成立,取決於推論端點的快取設定。這不屬於 demo 網�
 - `--kv-transfer-config '{"kv_connector":"OffloadingConnector","kv_role":"kv_both","kv_connector_extra_config":{"spec_name":"TieringOffloadingSpec","cpu_bytes_to_use":25769803776,"eviction_policy":"lru","secondary_tiers":[{"type":"fs","root_dir":"/kvoffload"}]}}'`,`/kvoffload` 掛在 nvme0n1。
 - `VLLM_SERVER_DEV_MODE=1`,開放 `POST /reset_prefix_cache?reset_external=true`。依 0.28.0 原始碼,它清掉 GPU prefix cache 與 offload 的 CPU 層;fs 這類 secondary tier 刻意不清(`v1/kv_offload/tiering/manager.py` 的 `reset_cache`)。
 - 不用 LMCache:LMCache 0.5.3 / 0.5.4 的 MP 模式在 hybrid 模型 + vLLM ≥ 0.26 有未修的 bug(LMCache #4701),從硬碟讀回後回答可能錯誤。
-- MTP(`--speculative-config`)測試時關閉,與 offload 併用尚未驗證。
+- **MTP(`--speculative-config`)必須關閉。** 開著時(2026-11-02 實測):SSD 命中總比可能值少 1–2 格,且某些 prompt 長度(16,831、17,331、18,531、18,831 tokens)固定完全不命中:SSD 讀了 2.8–3.1 GB,排程器卻回報 0,整段重算。關掉 MTP 後,同一組長度全部命中到最後一個完整 block 之前(每次重算 < 784 tokens)。推測與 offload 查詢對 MTP 草稿層(eagle group)多查一格再丟掉的處理,以及 MTP 把每步預填壓到 2,048 tokens 有關,未逐行確認。
+- `--mamba-cache-mode all` 不能用:這個模型不支援,vLLM 啟動時自動改回 `align`(日誌:`falling back to 'align' mode`)。
+- `offload_prompt_only: false`(也存生成內容)目前開著,無害;多輪測試中帶不帶思考回去差別不大,因為每輪的提問本身就會寫進 SSD。
+- vLLM 被強制停掉時,`/dev/shm` 會殘留 `vllm_offload_*.mmap`(每個 24 GB),下次啟動因空間不足失敗;確認沒有程序使用(`fuser`)後刪除。
+
+關掉 MTP 後的多輪實測(每輪提問前清除,一次只送一個請求):
+
+| | 第 1 輪 | 第 2 輪 | 第 3 輪 |
+| --- | --- | --- | --- |
+| 只帶回答 | 冷 4.91 s | 1.07 s(SSD 命中 14,112,重算 839) | 0.63 s(命中 14,896,重算 164) |
+| 帶思考 | 0.78 s(命中 14,112,重算 713) | 0.71 s(命中 14,896,重算 271) | 0.80 s(命中 14,896,重算 517) |
 
 實測(The Time Machine 文件,14,833 tokens,temperature 0):
 

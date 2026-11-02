@@ -3,6 +3,12 @@
 :root {
   --control-height: 36px;
   --answer-height: min(55vh, 520px);
+  /* The style kit has no orange; TTFT is the number the booth is about. */
+  --orange-text: #FF9F43;
+}
+
+:root[data-theme='light'] {
+  --orange-text: #D9730D;
 }
 
 * {
