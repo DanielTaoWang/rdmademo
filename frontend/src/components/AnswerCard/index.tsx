@@ -29,7 +29,7 @@ export function AnswerCard({ lane, answer, language }: Props) {
     <section className="answer-card" data-lane={lane.id} data-role={lane.role}>
       <header className="lane-header">
         <span className="lane-title">{lane.title[language]}</span>
-        {answer?.done && answer.ttft !== undefined && <span className="ttft">{text.ttft(answer.ttft)}</span>}
+        {answer?.ttft !== undefined && <span className="ttft">{text.ttft(answer.ttft)}</span>}
       </header>
       <div
         className="answer-body"

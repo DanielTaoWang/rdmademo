@@ -15,6 +15,8 @@ test('a preset question streams in both lanes and the cached lane answers first'
   await expect(page.locator('.turn .question')).toHaveText('這篇在講什麼?')
   await expect(page.locator(`${cached} .question, ${uncached} .question`)).toHaveCount(0)
   await expect(page.locator(`${cached} .content`)).toBeVisible()
+  // TTFT shows with the first token, while the answer is still streaming (about 1 s more).
+  await expect(page.locator(`${cached} .ttft`)).toBeVisible({ timeout: 300 })
   await expect(page.locator(`${uncached} .content`)).toHaveCount(0)
   await expect(page.locator(`${uncached} .loading`)).toBeVisible()
 
