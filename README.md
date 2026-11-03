@@ -28,6 +28,7 @@ docker compose up --build
 | `lanes[].model` | 模型名稱 |
 | `lanes[].api_key` | 可留空 |
 | `lanes[].reset_prefix_cache` | 每次提問前清掉端點 GPU 與 CPU 層的快取,只留 SSD 等儲存層,讓有快取欄一定從儲存層讀回。端點的 vLLM 要設 `VLLM_SERVER_DEV_MODE=1`。預設 false |
+| `lanes[].keep_cpu_cache` | 搭配 `reset_prefix_cache`:只清 GPU,保留 CPU 層,用於比 CPU RAM 快取的端點。預設 false |
 | `lanes[].random_cache_salt` | 每次請求帶隨機 `cache_salt`,讓這一欄永遠從頭算,不會命中任何快取。預設 false |
 | `cache_reset_timeout` | 端點回報忙碌(`success: false`)時,清除快取最多重試幾秒,預設 10。逾時則該欄顯示錯誤 |
 
@@ -53,13 +54,44 @@ questions:
 
 ## 端點需求
 
-demo 能否成立,取決於兩個端點的快取設定。網站本身無法偵測,只能靠部署時確認:
+推論端點是 vLLM v0.28.0(`unsloth/Qwen3.8-27B-FP8`)。依這一欄要展示的快取放在哪一層,有三種設定。三種都一樣的部分:
 
-- **無快取欄不可命中 GPU 上的 prefix cache。** vLLM 預設開啟 automatic prefix caching。多輪對話,或同一份文件被再次提問時,端點會直接沿用 GPU 上算過的 KV,TTFT 從數秒降到約 0.1 s,兩欄就看不出差距。
-- **有快取欄的速度應該來自遠端快取,而不是 GPU。** 如果 GPU 上的 prefix cache 大到能留住文件,觀眾看到的就是 GPU 的速度。
+- 保留 `--enable-prefix-caching --mamba-cache-mode align`。不要用 `--no-enable-prefix-caching`;`all` 模式這個模型不支援,vLLM 會自動退回 `align`。
+- **不要開 MTP(`--speculative-config`)。** 開著時,某些提問長度從 SSD 讀了資料卻完全不命中,整段重算。
+- 一欄一台 vLLM(或一張 GPU)。兩欄共用一張 GPU 時,同時送出會互搶運算,有快取欄也會變慢。
+
+| 快取放在 | `--kv-transfer-config` | 其他 | 該欄的 `config.yaml` |
+| --- | --- | --- | --- |
+| SSD | 見下方 SSD | `VLLM_SERVER_DEV_MODE=1`、`./cache-data:/kvoffload` | `reset_prefix_cache: true` |
+| CPU RAM | 見下方 CPU RAM | `VLLM_SERVER_DEV_MODE=1` | `reset_prefix_cache: true`、`keep_cpu_cache: true` |
+| 無快取 | 不加 | | `random_cache_salt: true` |
+
+SSD:
+
+```json
+{"kv_connector":"OffloadingConnector","kv_role":"kv_both","kv_connector_extra_config":{"spec_name":"TieringOffloadingSpec","cpu_bytes_to_use":25769803776,"eviction_policy":"lru","secondary_tiers":[{"type":"fs","root_dir":"/kvoffload"}]}}
+```
+
+CPU RAM:
+
+```json
+{"kv_connector":"OffloadingConnector","kv_role":"kv_both","kv_connector_extra_config":{"spec_name":"CPUOffloadingSpec","cpu_bytes_to_use":25769803776,"eviction_policy":"lru"}}
+```
+
+每次提問前,網站會對 `reset_prefix_cache` 的欄呼叫 `POST /reset_prefix_cache`(需要 `VLLM_SERVER_DEV_MODE=1`):SSD 欄清掉 GPU 與 CPU 層,只留 SSD;CPU RAM 欄只清 GPU。這樣每一題都真的從要展示的那一層讀回,而不是從 GPU 記憶體。無快取欄每次帶不同的 `cache_salt`,任何快取都對不上。
+
+維運:
+
+- **SSD 快取不會自動清除**,一題約寫入 0.2 GB,一份新文件約 2.5 GB。展場前與每天收攤後,先停 vLLM,清空 `./cache-data`,再啟動。
+- **先起 vLLM,再起網站。** 網站啟動時暖機,把文件寫進快取;vLLM 之後才重啟的話,要重啟網站再暖機一次。
+- vLLM 被強制停掉時,`/dev/shm` 會留下 `vllm_offload_*.mmap`(每個 24 GB),下次啟動會因空間不足失敗。確認沒有程序使用(`fuser`)後刪除。
 - 提示順序固定為:system 放文件全文,接著是對話歷史,user 放提問加回答語言指示。快取只認完全相同的開頭,所以中英介面共用同一份暖機好的快取。
 
-具體參數(關閉 prefix cache,或模擬 GPU 不足)尚未定案,見 [`.scratch/endpoint-config/issues/01-endpoint-cache-parameters.md`](.scratch/endpoint-config/issues/01-endpoint-cache-parameters.md)。
+四種設定的完整 compose 在 [`deploy/`](deploy/):`compose-local-ssd.yml`、`compose-remote-ssd.yml`、`compose-local-ram.yml`、`compose-no-cache.yml`,用 `sudo docker compose -f <檔名> up -d` 啟動,換設定前先 `down`。
+
+遠端 SSD 透過 NVMe-oF(RDMA)掛成本機碟的步驟見 [`docs/nvme-of-rdma.md`](docs/nvme-of-rdma.md)。
+
+實測與細節見 [`.scratch/endpoint-config/issues/01-endpoint-cache-parameters.md`](.scratch/endpoint-config/issues/01-endpoint-cache-parameters.md)。
 
 ## 開發
 

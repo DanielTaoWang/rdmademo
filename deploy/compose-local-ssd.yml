@@ -1,0 +1,51 @@
+# 本機 SSD 快取。網站該欄:reset_prefix_cache: true
+# 啟動:sudo docker compose -f compose-local-ssd.yml up -d
+
+services:
+  vllm:
+    image: vllm/vllm-openai:v0.28.0
+    container_name: vllm-model-server
+    restart: unless-stopped
+    deploy:                                # GPU:不依賴 Docker 預設 runtime,只要裝了 nvidia-container-toolkit
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["0"]
+              capabilities: [gpu]
+    ports:
+      - "8001:8001"
+    environment:
+      MODEL_ID: ${MODEL_ID:-unsloth/Qwen3.8-27B-FP8}
+      HF_HOME: /root/.cache/huggingface
+      VLLM_SERVER_DEV_MODE: "1"            # 開放 /reset_prefix_cache,網站每題前清快取
+    volumes:
+      - ./hf-cache:/root/.cache/huggingface
+      - ./cache-data:/kvoffload            # SSD 層,放在本機 NVMe
+    ipc: host
+    command:
+      - --model
+      - ${MODEL_ID:-unsloth/Qwen3.8-27B-FP8}
+      - --port
+      - "8001"
+      - --max-model-len
+      - "131072"
+      - --trust-remote-code
+      - --gpu-memory-utilization
+      - "0.95"
+      - --enable-chunked-prefill
+      - --max-num-seqs
+      - "2"
+      - --enable-auto-tool-choice
+      - --tool-call-parser
+      - qwen3_coder
+      - --reasoning-parser
+      - qwen3
+      - --enable-prefix-caching
+      - --mamba-cache-mode
+      - align
+      - --kv-transfer-config
+      - '{"kv_connector":"OffloadingConnector","kv_role":"kv_both","kv_connector_extra_config":{"spec_name":"TieringOffloadingSpec","cpu_bytes_to_use":25769803776,"eviction_policy":"lru","secondary_tiers":[{"type":"fs","root_dir":"/kvoffload"}]}}'
+      # MTP 不要開:和 offload 一起用時,某些提問長度會完全不命中
+      # - --speculative-config
+      # - '{"method": "mtp", "num_speculative_tokens": 3}'

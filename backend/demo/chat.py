@@ -56,6 +56,8 @@ def endpoint_root(lane: Lane) -> str:
 async def reset_prefix_cache(client: httpx.AsyncClient, config: Config, lane: Lane):
     """Clear the endpoint's GPU prefix cache and its connector's CPU tier, keeping storage tiers.
 
+    With lane.keep_cpu_cache, clear only the GPU, so the answer comes from CPU RAM.
+
     vLLM serves this only with VLLM_SERVER_DEV_MODE=1, and answers {"success": false}
     while blocks are still held (running requests, in-flight offload writes); retry then.
     """
@@ -65,7 +67,7 @@ async def reset_prefix_cache(client: httpx.AsyncClient, config: Config, lane: La
         try:
             r = await client.post(
                 f"{endpoint_root(lane)}/reset_prefix_cache",
-                params={"reset_external": "true"},
+                params={"reset_external": "false" if lane.keep_cpu_cache else "true"},
                 headers=headers,
             )
         except httpx.HTTPError as error:

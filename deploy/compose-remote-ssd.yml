@@ -1,0 +1,57 @@
+# 遠端 SSD 快取(NVMe-oF over RDMA,先照 docs/nvme-of-rdma.md 掛到 /mnt/remote-bca)。
+# 網站該欄:reset_prefix_cache: true
+# 啟動:sudo docker compose -f compose-remote-ssd.yml up -d
+
+services:
+  vllm:
+    image: vllm/vllm-openai:v0.28.0
+    container_name: vllm-model-server
+    restart: unless-stopped
+    deploy:                                # GPU:不依賴 Docker 預設 runtime,只要裝了 nvidia-container-toolkit
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["0"]
+              capabilities: [gpu]
+    ports:
+      - "8001:8001"
+    environment:
+      MODEL_ID: ${MODEL_ID:-unsloth/Qwen3.8-27B-FP8}
+      HF_HOME: /root/.cache/huggingface
+      VLLM_SERVER_DEV_MODE: "1"            # 開放 /reset_prefix_cache,網站每題前清快取
+    volumes:
+      - ./hf-cache:/root/.cache/huggingface
+      # 遠端碟沒掛上時直接啟動失敗,不會默默在本機碟建空資料夾、變成在測本機 SSD
+      - type: bind
+        source: /mnt/remote-bca/kvoffload
+        target: /kvoffload
+        bind:
+          create_host_path: false
+    ipc: host
+    command:
+      - --model
+      - ${MODEL_ID:-unsloth/Qwen3.8-27B-FP8}
+      - --port
+      - "8001"
+      - --max-model-len
+      - "131072"
+      - --trust-remote-code
+      - --gpu-memory-utilization
+      - "0.95"
+      - --enable-chunked-prefill
+      - --max-num-seqs
+      - "2"
+      - --enable-auto-tool-choice
+      - --tool-call-parser
+      - qwen3_coder
+      - --reasoning-parser
+      - qwen3
+      - --enable-prefix-caching
+      - --mamba-cache-mode
+      - align
+      - --kv-transfer-config
+      - '{"kv_connector":"OffloadingConnector","kv_role":"kv_both","kv_connector_extra_config":{"spec_name":"TieringOffloadingSpec","cpu_bytes_to_use":25769803776,"eviction_policy":"lru","secondary_tiers":[{"type":"fs","root_dir":"/kvoffload"}]}}'
+      # MTP 不要開:和 offload 一起用時,某些提問長度會完全不命中
+      # - --speculative-config
+      # - '{"method": "mtp", "num_speculative_tokens": 3}'

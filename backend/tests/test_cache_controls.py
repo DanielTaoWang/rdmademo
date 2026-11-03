@@ -28,6 +28,14 @@ def test_lane_with_reset_clears_gpu_and_cpu_cache_before_each_question(make_stac
         assert resets(stack.uncached) == []
 
 
+def test_lane_keeping_its_cpu_cache_clears_only_the_gpu(make_stack):
+    # For an endpoint whose cache under test is CPU RAM: reset_external would wipe it.
+    with make_stack(lane_extra={"cached": {"reset_prefix_cache": True, "keep_cpu_cache": True}}) as stack:
+        stack.chat(question="One")
+
+        assert resets(stack.cached) == [{"reset_external": "false"}]
+
+
 def test_every_reset_finishes_before_any_lane_starts_asking(make_stack):
     # On a shared endpoint, a reset fails while another lane's request is running.
     with make_stack(

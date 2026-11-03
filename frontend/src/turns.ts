@@ -1,4 +1,4 @@
-import type { HistoryTurn, LaneEvent } from './apis/chat'
+import type { LaneEvent } from './apis/chat'
 import type { Language } from './apis/types'
 
 export interface LaneAnswer {
@@ -41,13 +41,4 @@ export function applyEvent(turns: Turn[], event: LaneEvent): Turn[] {
       break
   }
   return [...turns.slice(0, -1), { ...last, answers: { ...last.answers, [event.lane]: answer } }]
-}
-
-/** The past turns a lane sends back: only its own, completed, successful answers. */
-export function laneHistory(turns: Turn[], laneId: string): HistoryTurn[] {
-  return turns.flatMap((turn) => {
-    const answer = turn.answers[laneId]
-    if (!answer?.done || answer.error) return []
-    return [{ question: turn.question, language: turn.language, answer: answer.content }]
-  })
 }

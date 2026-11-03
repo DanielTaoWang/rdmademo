@@ -7,7 +7,7 @@ import { Composer } from './components/Composer'
 import { ConversationTurn } from './components/ConversationTurn'
 import { PresetQuestions } from './components/PresetQuestions'
 import { TopBar } from './components/TopBar'
-import { applyEvent, laneHistory, type Turn } from './turns'
+import { applyEvent, type Turn } from './turns'
 import './App.css'
 
 export default function App() {
@@ -47,14 +47,14 @@ export default function App() {
 
   async function ask(question: string) {
     if (!document || !ready || busy || !question.trim()) return
-    const history = Object.fromEntries(lanes.map((lane) => [lane.id, laneHistory(turns, lane.id)]))
     const controller = new AbortController()
     abort.current = controller
     setBusy(true)
     setTurns((t) => [...t, { question, language, answers: {} }])
     try {
       await streamChat(
-        { document_id: document.id, language, question, history },
+        // Every question stands alone: past turns are shown but never sent back.
+        { document_id: document.id, language, question, history: {} },
         (event) => setTurns((t) => applyEvent(t, event)),
         controller.signal,
       )

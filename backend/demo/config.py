@@ -16,6 +16,8 @@ class Lane:
     # Clear the endpoint's GPU and CPU cache before every question, so a cached lane has
     # to load from its storage tier instead of answering from GPU memory.
     reset_prefix_cache: bool = False
+    # With reset_prefix_cache, clear only the GPU, for an endpoint whose cache under test is CPU RAM.
+    keep_cpu_cache: bool = False
     # Send a fresh cache_salt with every request, so the lane always computes from scratch.
     random_cache_salt: bool = False
 

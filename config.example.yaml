@@ -16,6 +16,8 @@ lanes:
     # Clear the endpoint's GPU and CPU cache before every question so the answer has to
     # come from its storage tier (SSD). Needs vLLM started with VLLM_SERVER_DEV_MODE=1.
     reset_prefix_cache: true
+    # For an endpoint whose cache is CPU RAM instead of SSD: clear only the GPU.
+    # keep_cpu_cache: true
   - id: uncached
     role: uncached
     title: { zh: 無快取, en: No Cache }

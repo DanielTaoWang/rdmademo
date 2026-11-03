@@ -48,3 +48,17 @@ demo 是否成立,取決於推論端點的快取設定。這不屬於 demo 網�
 - demo 後端:提問前對有快取欄呼叫 `reset_prefix_cache?reset_external=true`。
 - 多欄(SSD / USB / 無快取)需各自一台 vLLM 或 GPU,否則同時送出會互搶運算。
 - 定案後寫入 README 的「端點需求」。
+
+## 遠端 SSD(NVMe-oF over RDMA)實測,2026-11-02
+
+10.204.16.84,`deploy/compose-remote-ssd.yml`:遠端碟(對端 10.10.10.11,RoCE)掛在 `/mnt/remote-bca`,`/kvoffload` 指向 `/mnt/remote-bca/kvoffload`;MTP 關閉。每次只送一個請求。
+
+| 從哪裡讀 | TTFT(3 次) |
+| --- | --- |
+| GPU(不清) | 0.38 / 0.38 / 0.38 s |
+| 遠端 SSD(清 GPU+CPU) | 0.52 / 0.53 / 0.51 s |
+| 無快取(隨機 salt) | 5.19 / 5.24 / 5.27 s |
+
+- 命中量與 114 本機 SSD 在 8 種長度完全相同(全部命中到最後一個完整 block 之前)。
+- `iostat -dmx 1 nvme1n1` 確認是實體讀遠端碟,不是 page cache:每次清除後提問,該秒讀 1,029 MB(1,029 次 × 1 MB),與 metrics 的 fs 讀取 1.08 GB 相符;`r_await` 約 4 ms,`%util` 約 18%,碟和網路都不是瓶頸;其餘時間為 0。
+- 待辦:同一台(84)換 `compose-local-ssd.yml` 測本機 NVMe,才能和遠端做同機比較。
