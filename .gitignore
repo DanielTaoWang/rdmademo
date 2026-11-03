@@ -6,4 +6,3 @@ frontend/dist/
 .pytest_cache/
 test-results/
 playwright-report/
-config.yaml

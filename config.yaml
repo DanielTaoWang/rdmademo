@@ -1,0 +1,25 @@
+# Copy to config.yaml and edit. Endpoint URLs and API keys stay on the backend.
+documents_dir: documents
+
+temperature: 0
+# Passed verbatim on every request to both endpoints (e.g. thinking controls).
+extra_body:
+  # 關掉思考(Qwen3 chat template 的 enable_thinking);要開回來就刪掉這兩行、改回 reasoning_effort: low
+  chat_template_kwargs:
+    enable_thinking: false
+
+lanes:
+  - id: remote
+    role: cached
+    title: { zh: 快取存在 RDMA 遠端 SSD, en: KV cache on RDMA remote SSD }
+    base_url: http://10.204.16.84:8001/v1     # 遠端 SSD(NVMe-oF over RDMA),compose-remote-ssd.yml
+    model: unsloth/Qwen3.8-27B-FP8
+    api_key: ""
+    reset_prefix_cache: true
+  - id: local
+    role: cached
+    title: { zh: 快取存在本機 SSD, en: KV cache on local SSD }
+    base_url: http://10.204.16.114:8001/v1    # 本機 NVMe,compose-local-ssd.yml
+    model: unsloth/Qwen3.8-27B-FP8
+    api_key: ""
+    reset_prefix_cache: true
