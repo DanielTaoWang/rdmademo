@@ -1,6 +1,6 @@
 # RDMA KV Cache Demo
 
-展場用的對比網站:同一個提問同時送到兩個推論端點,一個有接 RDMA 遠端 KV cache(有快取欄)、一個沒有(無快取欄),讓觀眾親眼看到回話速度的差距。用詞見 [`CONTEXT.md`](CONTEXT.md),規格見 [`.scratch/demo-site/spec.md`](.scratch/demo-site/spec.md)。
+展場用的對比網站:同一個提問同時送到兩個推論端點,一個有接 RDMA 遠端 KV cache(有快取欄)、一個沒有(無快取欄),讓觀眾親眼看到回話速度的差距。用詞見 [`CONTEXT.md`](CONTEXT.md),規格見 [`.scratch/demo-site/spec.md`](.scratch/demo-site/spec.md),架構圖見 [`docs/architecture.md`](docs/architecture.md)。
 
 ## 啟動(Docker)
 
@@ -50,7 +50,24 @@ questions:
     en: "How does the Time Traveller explain time as the fourth dimension?"
 ```
 
-目前的三份文件是 Project Gutenberg 的公版書節錄,只是佔位用。
+`art-of-war`、`sherlock-holmes`、`time-machine` 是 Project Gutenberg 的公版書節錄,只是佔位用。
+
+### 從產品規格書 JSON 產生文件
+
+`innodisk-datasheets` 由 `scripts/build_datasheets.py` 從規格書 JSON 產生。拿到新的 JSON 時,全部放進同一個資料夾再重跑,`document.md` 會整份重寫,`meta.yaml` 不動:
+
+```bash
+uv run --project backend python scripts/build_datasheets.py <JSON 資料夾> [文件 id,預設 innodisk-datasheets]
+```
+
+轉換規則是純程式、不經 AI,同一批 JSON 每次產生的文本一字不差(文本改一個字,快取就得重新暖機):
+
+- 依 `metadata.category` 分節,類別與型號照字母排序;每個型號一節,依序為 Highlight features、Specifications、Notes、Ordering information,空的略過。
+- 規格名稱沿用規格書原文:從 `embedding_text` 中 `field` 為 `specs.<key>` 的那筆,去掉開頭的「類別 型號 」,取第一個 `: ` 之前的字(`LAN EGPL-21N1 Input I/F: PCI Express 2.1 x2` → `Input I/F`)。找不到時才用 `input_if` → `Input if`。
+- 多行的值以 ` / ` 接成一行。
+- 不放進文本:`embedding_text`(與規格重複)、`metadata`、`images`、`warnings`(給資料維護者看的中文備註,模型會把它當產品資訊)。
+
+文件太短時看不出快取差距:每格快取 784 tokens,一個型號約 700 tokens,約 20 個型號才到 15k tokens。重跑後重啟後端,新文件才會出現在選單並暖機。
 
 ## 端點需求
 

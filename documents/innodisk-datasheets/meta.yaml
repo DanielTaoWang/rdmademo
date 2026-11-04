@@ -1,0 +1,10 @@
+title:
+  zh: Innodisk 產品規格書
+  en: Innodisk Product Datasheets
+questions:
+  - zh: 哪幾款 LAN 模組有隔離設計?它們的差別是什麼?
+    en: Which LAN modules are isolated, and how do they differ?
+  - zh: 哪一款功耗最低?各款的最大功耗是多少?
+    en: Which module draws the least power, and what is each one's maximum power consumption?
+  - zh: 我要用在 Linux kernel 5.10 的系統上,需要注意什麼?
+    en: What do I need to watch out for on a Linux system with kernel 5.10?
