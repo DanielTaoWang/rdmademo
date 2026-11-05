@@ -1,17 +1,135 @@
 # RDMA KV Cache Demo
 
-展場用的對比網站:同一個提問同時送到兩個推論端點,一個有接 RDMA 遠端 KV cache(有快取欄)、一個沒有(無快取欄),讓觀眾親眼看到回話速度的差距。用詞見 [`CONTEXT.md`](CONTEXT.md),規格見 [`.scratch/demo-site/spec.md`](.scratch/demo-site/spec.md),架構圖見 [`docs/architecture.md`](docs/architecture.md)。
+展場用的對比網站:同一個提問同時送到兩個推論端點,一個的 KV 快取存在 RDMA 遠端 SSD、一個存在本機 SSD,讓觀眾親眼看到遠端快取和本機一樣快。用詞見 [`CONTEXT.md`](CONTEXT.md),規格見 [`.scratch/demo-site/spec.md`](.scratch/demo-site/spec.md),架構圖見 [`docs/architecture.md`](docs/architecture.md),展場離線部署與操作見 [`docs/operations.md`](docs/operations.md)。
 
-## 啟動(Docker)
+## 1. 開發
+
+需要 [uv](https://docs.astral.sh/uv/) 與 Node 22。
+
+### 若有架好的 vLLM server (需兩個端點)
+
+`config.yaml` 是兩台 vLLM 的位址與欄位設定,先確認 `base_url` 連得到(`curl http://<IP>:8001/v1/models`)。
 
 ```bash
-cp config.example.yaml config.yaml   # 填入兩個推論端點
-docker compose up --build
+cd backend && uv sync
+uv run python start.py                       # 後端 http://localhost:8000,讀 ../config.yaml
+
+cd frontend && npm install && npm run dev    # 網頁 http://localhost:5173,/api 轉給 8000
 ```
 
-開啟 <http://localhost:8000>。`config.yaml` 與 `documents/` 以 volume 掛進容器,修改後重啟容器即可生效。後端啟動時會自動把每份文件送給有快取欄暖機,完成前,文件選單會顯示「準備中」。
+- `start.py` 改程式或設定檔會自動重啟;選項有 `--port`、`--config`、`--no-reload`。
+- 後端啟動後會先暖機,文件選單顯示「準備中」,完成後才能提問。
+- Vite 已設 `host: true`,區網其他電腦可以用 `http://<本機 IP>:5173` 打開(Windows 防火牆要放行 5173)。
 
-端點若跑在 Docker 主機上,`base_url` 請用 `host.docker.internal`,不要用 `127.0.0.1`。
+### 用模擬端點 (沒有 vLLM server 時)
+
+`config.example.yaml` 指向 18001 / 18002 的模擬端點。不要拿它覆蓋 `config.yaml`(那是展場設定),用 `--config` 指定即可:
+
+```bash
+cd backend
+uv run python mock_endpoint.py --port 18001 --ttft 0.4 --reasoning   # 模擬的快取欄
+uv run python mock_endpoint.py --port 18002 --ttft 6 --reasoning     # 模擬的無快取欄
+uv run python start.py --config ../config.example.yaml
+
+cd frontend && npm run dev
+```
+
+`mock_endpoint.py --help` 列出其他選項:輸出速度、回傳錯誤、永不回應。
+
+### 測試
+
+```bash
+cd backend && uv run pytest && uv run pyright    # 後端 API 與型別
+cd frontend && npm run lint && npm run test:e2e   # Playwright,自動啟動模擬端點、後端與 Vite
+```
+
+## 2. 打包成 Docker image
+
+`config.yaml` **不在 image 裡**,執行時由外面掛進去,所以換 IP 不用重新打包。
+
+### build 產生 image 與 image 檔
+
+```bash
+bash scripts/build_image.sh
+```
+
+一次做完三件事:
+
+1. `docker compose build`:在本機 Docker 產生 image `rdma-demo:latest`。
+2. `docker save`:把 image 存成實體檔 `offline/rdma-demo-offline/rdma-demo-image.tar`。
+3. 把展場需要的其他檔案放進同一個資料夾,並壓成 `offline/rdma-demo-offline.tar.gz`(約 68 MB)。
+
+| 檔案 | 用途 |
+| --- | --- |
+| `rdma-demo-image.tar` | `docker save` 存下的 `rdma-demo:latest` |
+| `docker-compose.yml` | 只跑 image、不 build(來源:`deploy/offline/docker-compose.yml`) |
+| `config.yaml`、`documents/` | 目前的設定與文件,到展場再改 |
+| `README.md` | 本文件 |
+| `docs/` | 操作手冊、架構、NVMe-oF 步驟 |
+| `deploy/` | 兩台 vLLM 伺服器的 compose 檔 |
+
+build 完可以先在本機試跑:`docker compose up -d`,開 <http://localhost:8000>。
+
+### 推到 registry(展場要用 docker pull 時)
+
+把剛 build 好的 image 加上 registry 的名稱再推上去:
+
+```bash
+docker login <registry>
+docker tag rdma-demo:latest <registry>/rdma-demo:<版本>
+docker push <registry>/rdma-demo:<版本>
+```
+
+`<版本>` 建議用日期或版號(例如 `2026.11.05`),不要只用 `latest`,展場才確定拿到的是哪一版。
+
+## 3. 在展場使用
+
+完整的展場手冊(含架構圖、每天開展前清快取、疑難排解)見 [`docs/operations.md`](docs/operations.md),離線包裡也有一份。以下是重點步驟。
+
+**事前準備:** app 主機要先裝好 Docker(展場沒網路就裝不了);兩台 vLLM 伺服器照 [端點需求](#端點需求) 起好,`curl http://<伺服器 IP>:8001/v1/models` 有回應。app 和 vLLM 誰先起都可以,暖機失敗會每 10 秒自動重試。
+
+### 方式 A:docker pull image(展場連得到 registry 時)
+
+在 app 主機準備一個資料夾,放 `docker-compose.yml`(用 `deploy/offline/docker-compose.yml`)、`config.yaml`、`documents/`(離線包解開後就是這個樣子,不需要裡面的 `rdma-demo-image.tar`),再加一個 `.env` 指定 image:
+
+```bash
+cd rdma-demo-offline
+echo "DEMO_IMAGE=<registry>/rdma-demo:<版本>" > .env
+docker login <registry>
+docker compose pull
+# 編輯 config.yaml 的 base_url
+docker compose up -d
+```
+
+compose 會自動讀同資料夾的 `.env`,之後的 `up`、`down`、`ps` 都不用再指定 image。
+
+### 方式 B:從檔案起(離線包,不需網路)
+
+```bash
+tar -xzf rdma-demo-offline.tar.gz
+cd rdma-demo-offline
+docker load -i rdma-demo-image.tar     # Loaded image: rdma-demo:latest
+# 編輯 config.yaml:兩條 lane 的 base_url 改成展場的 vLLM IP(保留結尾 /v1)
+docker compose up -d
+```
+
+### 啟動後
+
+| 要做什麼 | 指令(在 compose 檔所在資料夾) |
+| --- | --- |
+| 開網頁 | app 主機 <http://localhost:8000>;其他電腦 `http://<app 主機 IP>:8000`(防火牆放行 8000) |
+| 看狀態 | `docker compose ps`,一陣子後顯示 `(healthy)` |
+| 看暖機進度與錯誤 | `docker compose logs -f` |
+| 改了 `config.yaml` 或 `documents/` | `docker compose up -d --force-recreate`(不要只用 `restart`,可能讀到舊檔) |
+| 停止 / 啟動 | `docker compose down` / `docker compose up -d` |
+
+- vLLM 若跑在 app 主機本身,`base_url` 用 `host.docker.internal`,不要用 `127.0.0.1`。
+- 容器設了 `restart: unless-stopped`,電腦重開後會自己起來。
+- Linux 上 `config.yaml` 與 `documents/` 要讓一般使用者讀得到(`chmod 644 config.yaml`),否則容器會一直重啟。
+
+---
+
+以下是參考資料。
 
 ## 設定檔 `config.yaml`
 
@@ -20,6 +138,7 @@ docker compose up --build
 | `documents_dir` | 文件資料夾,相對於設定檔所在位置 |
 | `temperature` | 預設 0 |
 | `warmup_timeout` | 端點多少秒沒回應就判定該文件暖機失敗,預設 300 |
+| `warmup_retry_interval` | 暖機失敗的文件隔幾秒重試(一直重試到成功,所以 app 可以比 vLLM 先起),預設 10 |
 | `extra_body` | 原樣附在每個送往端點的請求上。思考強度用 `reasoning_effort: low` |
 | `lanes[].id` | 欄位代號 |
 | `lanes[].role` | `cached`(有快取欄,會暖機)或 `uncached`(無快取欄) |
@@ -100,38 +219,12 @@ CPU RAM:
 維運:
 
 - **SSD 快取不會自動清除**,一題約寫入 0.2 GB,一份新文件約 2.5 GB。展場前與每天收攤後,先停 vLLM,清空 `./cache-data`,再啟動。
-- **先起 vLLM,再起網站。** 網站啟動時暖機,把文件寫進快取;vLLM 之後才重啟的話,要重啟網站再暖機一次。
+- **清過 SSD 快取後要重新暖機:** 網站重啟(`docker compose up -d --force-recreate`)就會把文件再寫進快取。只是重啟 vLLM 不用,SSD 上的快取還在。
 - vLLM 被強制停掉時,`/dev/shm` 會留下 `vllm_offload_*.mmap`(每個 24 GB),下次啟動會因空間不足失敗。確認沒有程序使用(`fuser`)後刪除。
-- 提示順序固定為:system 放文件全文,接著是對話歷史,user 放提問加回答語言指示。快取只認完全相同的開頭,所以中英介面共用同一份暖機好的快取。
+- 提示順序固定為:system 放文件全文,user 放提問加回答語言指示;每題獨立,不帶前面的對話。快取只認完全相同的開頭,所以中英介面共用同一份暖機好的快取。
 
 四種設定的完整 compose 在 [`deploy/`](deploy/):`compose-local-ssd.yml`、`compose-remote-ssd.yml`、`compose-local-ram.yml`、`compose-no-cache.yml`,用 `sudo docker compose -f <檔名> up -d` 啟動,換設定前先 `down`。
 
 遠端 SSD 透過 NVMe-oF(RDMA)掛成本機碟的步驟見 [`docs/nvme-of-rdma.md`](docs/nvme-of-rdma.md)。
 
 實測與細節見 [`.scratch/endpoint-config/issues/01-endpoint-cache-parameters.md`](.scratch/endpoint-config/issues/01-endpoint-cache-parameters.md)。
-
-## 開發
-
-需要 [uv](https://docs.astral.sh/uv/) 與 Node 22。沒有 GPU 時,用模擬端點代替:
-
-```bash
-cp config.example.yaml config.yaml        # 預設指向 18001 / 18002 的模擬端點
-
-cd backend && uv sync
-uv run python mock_endpoint.py --port 18001 --ttft 0.4 --reasoning   # 有快取欄
-uv run python mock_endpoint.py --port 18002 --ttft 6 --reasoning     # 無快取欄
-uv run python start.py                   # 後端 http://localhost:8000,改程式或 config.yaml 會自動重啟
-
-cd frontend && npm install && npm run dev  # http://localhost:5173,/api 轉給 8000
-```
-
-`start.py` 在哪個目錄執行都可以,選項有 `--port`、`--config`、`--no-reload`。前端先 `npm run build` 過的話,8000 也直接提供網頁。
-
-`mock_endpoint.py --help` 列出其他選項:輸出速度、回傳錯誤、永不回應。
-
-## 測試
-
-```bash
-cd backend && uv run pytest            # 後端 API
-cd frontend && npm run test:e2e        # Playwright,自動啟動模擬端點、後端與 Vite
-```

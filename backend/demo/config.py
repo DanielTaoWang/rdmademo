@@ -31,6 +31,8 @@ class Config:
     extra_body: dict[str, Any] = field(default_factory=dict)
     # Seconds of endpoint silence before a document's warmup counts as failed.
     warmup_timeout: float = 300
+    # Seconds between warmup attempts for a document that failed, e.g. while vLLM is still loading.
+    warmup_retry_interval: float = 10
     # Seconds to keep retrying a cache reset the endpoint reports as busy.
     cache_reset_timeout: float = 10
 
@@ -42,6 +44,7 @@ class Config:
             temperature=data.get("temperature", 0),
             extra_body=data.get("extra_body") or {},
             warmup_timeout=data.get("warmup_timeout", 300),
+            warmup_retry_interval=data.get("warmup_retry_interval", 10),
             cache_reset_timeout=data.get("cache_reset_timeout", 10),
         )
 

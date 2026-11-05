@@ -36,6 +36,15 @@ def test_failed_warmup_marks_the_document_failed(make_stack, caplog):
     assert any("doc1" in r.getMessage() for r in caplog.records)
 
 
+def test_a_failed_warmup_is_retried_until_the_endpoint_answers(make_stack):
+    # vLLM takes minutes to load its model, so the app may come up first.
+    with make_stack(cached={"fail_first": 2}, config_extra={"warmup_retry_interval": 0.1}, wait=False) as stack:
+        assert stack.wait_ready("doc1") == "failed"
+        assert stack.wait_ready("doc1", until=("ready",)) == "ready"
+
+    assert len(warmup_requests(stack.cached)) == 3
+
+
 def test_questions_are_rejected_until_the_document_is_ready(make_stack):
     with make_stack(cached={"hang_marker": "quick brown fox"}, wait=False) as stack:
         docs = httpx.get(f"{stack.base_url}/api/documents").json()

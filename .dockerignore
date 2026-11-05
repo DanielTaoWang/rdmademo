@@ -5,3 +5,7 @@ frontend/dist
 frontend/test-results
 .git
 .scratch
+# Tests and dev-only entry points stay out of the image.
+backend/tests
+backend/mock_endpoint.py
+backend/start.py

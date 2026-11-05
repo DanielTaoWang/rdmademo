@@ -66,12 +66,12 @@ class Stack:
             events = [json.loads(line[5:]) for line in r.iter_lines() if line.startswith("data:")]
         return r, events
 
-    def wait_ready(self, doc_id="doc1", timeout=10):
+    def wait_ready(self, doc_id="doc1", timeout=10, until=("ready", "failed")):
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             docs = httpx.get(f"{self.base_url}/api/documents").json()
             status = {d["id"]: d["status"] for d in docs}
-            if status.get(doc_id) in ("ready", "failed"):
+            if status.get(doc_id) in until:
                 return status[doc_id]
             time.sleep(0.02)
         raise TimeoutError(doc_id)

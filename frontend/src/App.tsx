@@ -26,8 +26,8 @@ export default function App() {
     fetchLanes().then(setLanes)
   }, [])
 
-  // Poll until every document has finished warming up.
-  const warming = documents.length === 0 || documents.some((d) => d.status === 'warming')
+  // Poll until every document is ready: a failed warmup is retried by the backend.
+  const warming = documents.length === 0 || documents.some((d) => d.status !== 'ready')
   useEffect(() => {
     if (!warming) return
     const load = () =>

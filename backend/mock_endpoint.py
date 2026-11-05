@@ -30,6 +30,7 @@ def create_mock_app(
     reasoning_field: str = "reasoning_content",
     fail_status: int | None = None,
     fail_message: str = "mock failure",
+    fail_first: int = 0,
     hang_marker: str | None = None,
     error_chunk: str | None = None,
     garbage_chunk: bool = False,
@@ -60,6 +61,9 @@ def create_mock_app(
         app.state.log.append((time.perf_counter(), "chat", {}))
         if fail_status:
             return JSONResponse({"error": {"message": fail_message}}, status_code=fail_status)
+        # Like an endpoint still loading its model: the first requests fail.
+        if len(app.state.requests) <= fail_first:
+            return JSONResponse({"error": {"message": "still loading"}}, status_code=503)
         hang = hang_marker is not None and any(hang_marker in str(m.get("content")) for m in body["messages"])
         max_tokens = body.get("max_tokens")
         return StreamingResponse(_stream(app, body["model"], hang, max_tokens), media_type="text/event-stream")

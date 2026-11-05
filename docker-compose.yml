@@ -1,6 +1,10 @@
 services:
   demo:
     build: .
+    # Override with DEMO_IMAGE (e.g. in .env) to run an image pulled from a registry.
+    image: ${DEMO_IMAGE:-rdma-demo:latest}
+    container_name: rdma-demo
+    restart: unless-stopped
     ports:
       - "8000:8000"
     volumes:
@@ -9,3 +13,8 @@ services:
     # Lets config.yaml reach endpoints running on the Docker host as host.docker.internal.
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/lanes')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
