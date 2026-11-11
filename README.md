@@ -162,14 +162,14 @@ docker compose up -d
 
 ```yaml
 title:
-  zh: 時光機器
-  en: The Time Machine
+  zh: 孫子兵法(英譯本)
+  en: The Art of War
 questions:
-  - zh: "時間旅人如何解釋時間是第四維度?"
-    en: "How does the Time Traveller explain time as the fourth dimension?"
+  - zh: 孫子認為打勝仗最重要的條件是什麼?
+    en: According to Sun Tzu, what matters most for winning a war?
 ```
 
-`art-of-war`、`sherlock-holmes`、`time-machine` 是 Project Gutenberg 的公版書節錄,只是佔位用。
+`art-of-war` 是 Project Gutenberg 的公版書節錄。
 
 ### 從產品規格書 JSON 產生文件
 
