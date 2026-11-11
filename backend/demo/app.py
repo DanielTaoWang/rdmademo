@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from demo.chat import Turn, build_messages, stream_lanes
 from demo.config import Config
 from demo.documents import load_documents
+from demo.hardware import poll_hardware
 from demo.warmup import warm_documents
 
 
@@ -33,15 +34,24 @@ class ChatRequest(BaseModel):
 
 def create_app(config: Config, static_dir: Path | None = None) -> FastAPI:
     documents = load_documents(config.documents_dir)
+    if config.default_document in documents:
+        documents = {config.default_document: documents[config.default_document], **documents}
     status = {doc_id: "warming" for doc_id in documents}
+    # Per document, each cached lane's warmup: "warming", "ready", "unreachable" or "failed".
+    lane_status = {
+        doc_id: {lane.id: "warming" for lane in config.lanes if lane.role == "cached"} for doc_id in documents
+    }
+    hardware: dict[str, dict] = {}
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         async with httpx.AsyncClient(timeout=httpx.Timeout(None, connect=5)) as client:
             app.state.client = client
-            warmup = asyncio.create_task(warm_documents(client, config, documents, status))
+            warmup = asyncio.create_task(warm_documents(client, config, documents, status, lane_status))
+            monitor = asyncio.create_task(poll_hardware(client, config, hardware))
             yield
             warmup.cancel()
+            monitor.cancel()
 
     app = FastAPI(lifespan=lifespan)
 
@@ -52,9 +62,20 @@ def create_app(config: Config, static_dir: Path | None = None) -> FastAPI:
     @app.get("/api/documents")
     def list_documents():
         return [
-            {"id": d.id, "title": d.title, "questions": d.questions, "status": status[d.id]}
+            {
+                "id": d.id,
+                "title": d.title,
+                "questions": d.questions,
+                "status": status[d.id],
+                "lanes": lane_status[d.id],
+            }
             for d in documents.values()
         ]
+
+    @app.get("/api/hardware")
+    def hardware_readings():
+        # Latest reading per lane with hardware settings; a lane appears after its first poll.
+        return [hardware[lane.id] for lane in config.lanes if lane.id in hardware]
 
     @app.post("/api/chat")
     async def chat(request: ChatRequest):
@@ -73,8 +94,15 @@ def create_app(config: Config, static_dir: Path | None = None) -> FastAPI:
             for lane in config.lanes
         }
 
+        # A cached lane that has not warmed this document is down or still loading: skip it.
+        unavailable = {
+            lane_id: "unreachable" if lane_state == "unreachable" else "not_warmed"
+            for lane_id, lane_state in lane_status[document.id].items()
+            if lane_state != "ready"
+        }
+
         async def events():
-            async for event in stream_lanes(app.state.client, config, messages):
+            async for event in stream_lanes(app.state.client, config, messages, unavailable):
                 yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
 
         return StreamingResponse(events(), media_type="text/event-stream")

@@ -140,14 +140,22 @@ def error_message(body: bytes) -> str:
 
 
 async def stream_lanes(
-    client: httpx.AsyncClient, config: Config, messages_by_lane: dict[str, list[dict]]
+    client: httpx.AsyncClient,
+    config: Config,
+    messages_by_lane: dict[str, list[dict]],
+    unavailable: dict[str, str] | None = None,
 ) -> AsyncIterator[dict]:
-    """Run every lane concurrently and yield their events interleaved as they arrive."""
+    """Run every lane concurrently and yield their events interleaved as they arrive.
+
+    Lanes in `unavailable` (lane id -> error code) are not contacted and report that error at
+    once: a machine that is down would otherwise hold every reset for its connect timeout.
+    """
+    unavailable = unavailable or {}
     queue: asyncio.Queue[dict | None] = asyncio.Queue()
 
     # Every reset finishes before any lane asks: on a shared endpoint, a reset cannot
     # succeed while another lane's request is running.
-    to_reset = [lane for lane in config.lanes if lane.reset_prefix_cache]
+    to_reset = [lane for lane in config.lanes if lane.reset_prefix_cache and lane.id not in unavailable]
     outcomes = await asyncio.gather(
         *(reset_prefix_cache(client, config, lane) for lane in to_reset), return_exceptions=True
     )
@@ -157,8 +165,14 @@ async def stream_lanes(
         async def emit(event: dict):
             await queue.put({"lane": lane.id, **event})
 
+        if lane.id in unavailable:
+            await emit({"type": "error", "code": unavailable[lane.id], "message": f"lane {unavailable[lane.id]}"})
+            await queue.put(None)
+            return
         if lane.id in reset_errors:
-            await emit({"type": "error", "code": "cache_reset_failed", "message": str(reset_errors[lane.id])})
+            error = reset_errors[lane.id]
+            code = "unreachable" if isinstance(error.__cause__, (httpx.ConnectError, httpx.ConnectTimeout)) else "cache_reset_failed"
+            await emit({"type": "error", "code": code, "message": str(error)})
             await queue.put(None)
             return
         try:

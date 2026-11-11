@@ -1,8 +1,9 @@
 import logging
+import time
 
 import httpx
 
-from conftest import DOC_TEXT, chat_requests
+from conftest import DOC_TEXT, chat_requests, lane_text
 
 
 def warmup_requests(mock_app):
@@ -65,3 +66,54 @@ def test_a_hung_warmup_times_out_and_does_not_block_later_documents(make_stack, 
     with make_stack(cached={"hang_marker": "HANG-FOREVER"}, config_extra={"warmup_timeout": 0.5}) as stack:
         assert stack.wait_ready("a-hangs") == "failed"
         assert stack.wait_ready("doc1") == "ready"
+
+
+# Both lanes cached, like the booth: the remote and the local SSD.
+BOTH_CACHED = {"uncached": {"role": "cached"}}
+DOWN = "http://127.0.0.1:9"
+
+
+def lane_status(stack, lane):
+    [doc] = httpx.get(f"{stack.base_url}/api/documents").json()
+    return doc["lanes"][lane]
+
+
+def test_a_document_is_ready_when_one_cached_lane_warmed_and_the_other_is_unreachable(make_stack):
+    with make_stack(lane_extra=BOTH_CACHED, cached_url=DOWN) as stack:
+        assert stack.wait_ready("doc1") == "ready"
+        assert lane_status(stack, "cached") == "unreachable"
+        _, events = stack.chat(question="Q")
+
+    [error] = [e for e in events if e["lane"] == "cached"]
+    assert error["type"] == "error" and error["code"] == "unreachable"
+    assert lane_text(events, "uncached") != ""
+
+
+def test_an_unreachable_lane_does_not_delay_the_lane_that_works(make_stack):
+    with make_stack(lane_extra=BOTH_CACHED, cached_url=DOWN) as stack:
+        stack.wait_ready("doc1")
+        started = time.monotonic()
+        stack.chat(question="Q")
+        elapsed = time.monotonic() - started
+    # The down lane is not tried again per question (a connect timeout would hold every reset).
+    assert elapsed < 1.5
+
+
+def test_a_lane_that_comes_back_is_warmed_and_answers_again(make_stack):
+    with make_stack(
+        lane_extra=BOTH_CACHED, cached={"fail_first": 1}, config_extra={"warmup_retry_interval": 0.1}
+    ) as stack:
+        assert stack.wait_ready("doc1") == "ready"
+        assert lane_status(stack, "cached") in ("failed", "ready")
+        deadline = time.monotonic() + 5
+        while lane_status(stack, "cached") != "ready" and time.monotonic() < deadline:
+            time.sleep(0.02)
+        _, events = stack.chat(question="Q")
+
+    assert lane_text(events, "cached") != ""
+    assert lane_text(events, "uncached") != ""
+
+
+def test_a_document_fails_only_when_every_cached_lane_failed(make_stack):
+    with make_stack(lane_extra=BOTH_CACHED, cached={"fail_status": 500}, uncached={"fail_status": 500}) as stack:
+        assert stack.wait_ready("doc1") == "failed"

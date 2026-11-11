@@ -5,6 +5,7 @@ import { fetchLanes, type LaneInfo } from './apis/lanes'
 import type { Language } from './apis/types'
 import { Composer } from './components/Composer'
 import { ConversationTurn } from './components/ConversationTurn'
+import { HardwarePanel } from './components/HardwarePanel'
 import { PresetQuestions } from './components/PresetQuestions'
 import { TopBar } from './components/TopBar'
 import { applyEvent, type Turn } from './turns'
@@ -90,6 +91,7 @@ export default function App() {
         language={language}
         onChooseLanguage={setLanguage}
       />
+      <HardwarePanel lanes={lanes} language={language} />
       <main className="thread">
         {turns.length === 0 && <PresetQuestions questions={presets} disabled={!canAsk} onAsk={ask} variant="center" />}
         {turns.map((turn, i) => (

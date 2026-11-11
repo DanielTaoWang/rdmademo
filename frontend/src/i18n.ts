@@ -11,6 +11,10 @@ const strings = {
     failed: '暖機失敗',
     contextLength: '對話太長,超過模型上限,請開新對話。',
     laneError: '這一欄發生錯誤:',
+    memory: '記憶體',
+    unreachable: '連線不上',
+    notWarmed: '這台還沒暖機完成,稍後再試。',
+    monitorOffline: '監控連不上',
   },
   en: {
     placeholder: 'Ask a question',
@@ -22,6 +26,10 @@ const strings = {
     failed: 'Warmup failed',
     contextLength: 'The conversation is too long for the model. Please start a new conversation.',
     laneError: 'This lane hit an error: ',
+    memory: 'Memory',
+    unreachable: 'Cannot connect',
+    notWarmed: 'This machine has not finished warming up. Try again shortly.',
+    monitorOffline: 'Monitor unreachable',
   },
 }
 

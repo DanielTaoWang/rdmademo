@@ -54,10 +54,17 @@ export function AnswerCard({ lane, answer, language }: Props) {
         )}
         {answer?.error && (
           <div className="error">
-            {answer.error.code === 'context_length' ? text.contextLength : `${text.laneError}${answer.error.message}`}
+            {errorText(answer.error, text)}
           </div>
         )}
       </div>
     </section>
   )
+}
+
+function errorText(error: { code: string; message: string }, text: ReturnType<typeof t>) {
+  if (error.code === 'unreachable') return text.unreachable
+  if (error.code === 'not_warmed') return text.notWarmed
+  if (error.code === 'context_length') return text.contextLength
+  return `${text.laneError}${error.message}`
 }

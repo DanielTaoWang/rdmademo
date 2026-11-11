@@ -6,8 +6,16 @@ lanes:
     title: { zh: RDMA 遠端快取, en: RDMA Remote Cache }
     base_url: http://127.0.0.1:28001/v1
     model: mock-model
+    # The mock endpoint also serves the client-rust monitor routes.
+    hardware:
+      monitor_url: http://127.0.0.1:28001
+      ssd_mount: /mnt/remote-bca
+      gpu: { name: RTX 6000 Ada, used_gib: 44.0, total_gib: 48 }
   - id: uncached
     role: uncached
     title: { zh: 無快取, en: No Cache }
     base_url: http://127.0.0.1:28002/v1
     model: mock-model
+    hardware:
+      monitor_url: http://127.0.0.1:9
+      ssd_mount: /

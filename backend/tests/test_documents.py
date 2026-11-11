@@ -29,3 +29,14 @@ def test_unknown_document_is_rejected(make_stack):
         r, _ = stack.chat(document_id="nope", question="Q")
 
     assert r.status_code == 404
+
+
+def test_the_default_document_is_listed_and_warmed_first(make_stack, documents_dir):
+    write_document(documents_dir, "zz-datasheets", text="Datasheet text. " * 50)
+    with make_stack(config_extra={"default_document": "zz-datasheets"}) as stack:
+        stack.wait_ready("zz-datasheets")
+        docs = httpx.get(f"{stack.base_url}/api/documents").json()
+
+    assert [d["id"] for d in docs] == ["zz-datasheets", "doc1"]
+    first_warmup = next(r for r in stack.cached.state.requests if r.get("max_tokens") == 1)
+    assert first_warmup["messages"][0]["content"].startswith("Datasheet text.")

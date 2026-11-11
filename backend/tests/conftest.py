@@ -77,16 +77,20 @@ class Stack:
         raise TimeoutError(doc_id)
 
 
-def lane_config(lane_id, role, url, **extra):
-    return {
+def lane_config(lane_id, default_role, url, **extra):
+    lane = {
         "id": lane_id,
-        "role": role,
+        "role": default_role,
         "title": {"zh": f"{lane_id} 欄", "en": f"{lane_id} lane"},
         "base_url": url,
         "model": "mock-model",
         "api_key": "secret-key",
         **extra,
     }
+    # monitor_url "self": the lane's own mock also plays the machine's hardware monitor.
+    if lane.get("hardware", {}).get("monitor_url") == "self":
+        lane["hardware"] = {**lane["hardware"], "monitor_url": url.removesuffix("/v1")}
+    return lane
 
 
 @pytest.fixture

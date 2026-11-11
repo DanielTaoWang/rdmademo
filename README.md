@@ -136,6 +136,7 @@ docker compose up -d
 | 欄位 | 說明 |
 | --- | --- |
 | `documents_dir` | 文件資料夾,相對於設定檔所在位置 |
+| `default_document` | 打開網頁時預設選的文件 id,也最先暖機;不設就是 id 排序第一份 |
 | `temperature` | 預設 0 |
 | `warmup_timeout` | 端點多少秒沒回應就判定該文件暖機失敗,預設 300 |
 | `warmup_retry_interval` | 暖機失敗的文件隔幾秒重試(一直重試到成功,所以 app 可以比 vLLM 先起),預設 10 |
@@ -149,6 +150,10 @@ docker compose up -d
 | `lanes[].reset_prefix_cache` | 每次提問前清掉端點 GPU 與 CPU 層的快取,只留 SSD 等儲存層,讓有快取欄一定從儲存層讀回。端點的 vLLM 要設 `VLLM_SERVER_DEV_MODE=1`。預設 false |
 | `lanes[].keep_cpu_cache` | 搭配 `reset_prefix_cache`:只清 GPU,保留 CPU 層,用於比 CPU RAM 快取的端點。預設 false |
 | `lanes[].random_cache_salt` | 每次請求帶隨機 `cache_salt`,讓這一欄永遠從頭算,不會命中任何快取。預設 false |
+| `lanes[].hardware.monitor_url` | 這台機器的 client-rust 監控服務,例如 `http://10.204.16.114:3899`。網頁每秒顯示 CPU 使用率、記憶體與 SSD 用量;不設 `hardware` 就不顯示這一欄的硬體 |
+| `lanes[].hardware.ssd_mount` | 放 KV 快取的檔案系統掛載點(遠端欄 `/mnt/remote-bca`,本機欄 `cache-data` 所在的 `/`) |
+| `lanes[].hardware.gpu` | 選填,照抄顯示:`{ name, used_gib, total_gib }`(`name` 可省略)。vLLM 啟動時一次預留顯示記憶體,用量固定,所以不即時讀取;換顯卡或改 `--gpu-memory-utilization` 時用 `nvidia-smi` 重量一次 |
+| `hardware_interval` | 後端每幾秒向各台監控服務取一次資料(所有開著的網頁共用),預設 1 |
 | `cache_reset_timeout` | 端點回報忙碌(`success: false`)時,清除快取最多重試幾秒,預設 10。逾時則該欄顯示錯誤 |
 
 端點網址與 API key 只存在後端,不會送到瀏覽器。不設 `max_tokens`。

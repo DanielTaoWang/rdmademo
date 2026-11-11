@@ -64,3 +64,15 @@ test('new conversation clears both lanes', async ({ page }) => {
   await expect(page.locator('.turn')).toHaveCount(0)
   await expect(page.getByRole('button', { name: '這篇在講什麼?' })).toBeEnabled()
 })
+
+test('each lane shows its machine hardware, and an unreachable monitor says so', async ({ page }) => {
+  const remote = page.locator('.hardware-card[data-lane="cached"]')
+  await expect(remote.locator('[data-metric="gpu"]')).toContainText('44.0 / 48.0 GiB')
+  await expect(remote.locator('[data-metric="gpu"]')).toContainText('RTX 6000 Ada')
+  await expect(remote.locator('[data-metric="cpu"]')).toContainText('12.5%')
+  await expect(remote.locator('[data-metric="memory"]')).toContainText('32.2 / 125.6 GiB')
+  await expect(remote.locator('[data-metric="ssd"]')).toContainText('20.5 / 870.0 GiB')
+
+  const other = page.locator('.hardware-card[data-lane="uncached"]')
+  await expect(other).toContainText('監控連不上', { timeout: 5_000 })
+})

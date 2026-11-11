@@ -18,6 +18,12 @@ lanes:
     reset_prefix_cache: true
     # For an endpoint whose cache is CPU RAM instead of SSD: clear only the GPU.
     # keep_cpu_cache: true
+    # Live CPU / memory / SSD of the lane's machine, from its client-rust monitor (port 3899).
+    # The mock endpoint serves the same routes. gpu is shown as is: vLLM reserves it at startup.
+    hardware:
+      monitor_url: http://127.0.0.1:18001
+      ssd_mount: /mnt/remote-bca
+      gpu: { name: RTX 6000 Ada, used_gib: 44.0, total_gib: 48 }
   - id: uncached
     role: uncached
     title: { zh: 無快取, en: No Cache }

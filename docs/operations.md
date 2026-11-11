@@ -39,7 +39,7 @@
 | NVMe-oF target | 存放 SSD 的機器(目前 10.10.10.11) | configfs 匯出,見 `docs/nvme-of-rdma.md` |
 
 - 瀏覽器只連 app 主機;vLLM 的位址只寫在 app 的 `config.yaml`。
-- app 啟動後會把每份文件送給兩台 vLLM 各算一次(暖機),讓文件的 KV 先寫進 SSD;完成前,文件選單顯示「準備中」。vLLM 還沒起來時暖機會失敗,app 每 10 秒自動重試,**所以 app 和 vLLM 誰先起都可以**。
+- app 啟動後會把每份文件送給兩台 vLLM 各算一次(暖機),讓文件的 KV 先寫進 SSD;完成前,文件選單顯示「準備中」。vLLM 還沒起來時暖機會失敗,app 每 10 秒自動重試,**所以 app 和 vLLM 誰先起都可以**。只要有一台暖機成功就能提問,另一台那一欄會顯示「連線不上」,等它起來、重試成功後自動恢復。
 - 每一題都是「整份文件 + 這一題」,不帶前面的對話。
 - 詳細的流程圖與 vLLM 參數說明見 [architecture.md](architecture.md)。
 
@@ -171,6 +171,7 @@ docker compose up -d --force-recreate
 | 欄位標題 | `config.yaml` 的 `lanes[].title` |
 | 思考開或關 | `config.yaml` 的 `extra_body`(改了會改變 prompt,自動重新暖機) |
 | 加 / 換文件 | `documents/<id>/document.md` 與 `meta.yaml`(格式見專案 README 的「文件」一節) |
+| 硬體監控的位址、SSD、GPU 數字 | `config.yaml` 的 `lanes[].hardware`(監控服務是各台機器上的 client-rust,port 3899) |
 | 網頁的 port | `docker-compose.yml` 的 `ports`,例如 `"80:8000"` 改用 80 |
 
 ## 6. 日常操作
@@ -201,12 +202,15 @@ vLLM 被強制關掉過的話,`/dev/shm` 可能殘留 `vllm_offload_*.mmap`(每�
 
 | 狀況 | 原因與處理 |
 | --- | --- |
-| 文件一直「準備中」或「暖機失敗」 | 連不到 vLLM。`docker compose logs` 會看到 `warmup failed ... retrying`;檢查 `config.yaml` 的 IP、在 app 主機 `curl http://<IP>:8001/v1/models`。修好後不用重啟,下一次重試就會成功 |
+| 某一欄顯示「連線不上」 | app 連不到那台 vLLM(關機、vLLM 沒起來、IP 錯)。另一台照常可以展示;修好後不用重啟 app,10 秒內重試成功就恢復 |
+| 文件一直「準備中」或「暖機失敗」 | 兩台都連不到 vLLM。`docker compose logs` 會看到 `warmup failed ... retrying`;檢查 `config.yaml` 的 IP、在 app 主機 `curl http://<IP>:8001/v1/models`。修好後不用重啟,下一次重試就會成功 |
 | 某一欄顯示 `reset_prefix_cache returned HTTP 404` | 那台 vLLM 沒開 `VLLM_SERVER_DEV_MODE=1`;用 `deploy/` 裡的 compose 檔起 |
 | 某一欄 `reset_prefix_cache still busy` | 那台 vLLM 還有請求在跑;等一下再問 |
 | 首字時間突然變很慢(5 秒以上) | 快取沒命中、整段重算。確認 vLLM 沒開 MTP(`--speculative-config`),以及伺服器 A 的 `/mnt/remote-bca` 有掛載 |
 | vLLM 起不來,log 寫 `/dev/shm` 空間不足 | 舊的 `vllm_offload_*.mmap` 殘留。確認沒有程序使用(`sudo fuser /dev/shm/vllm_offload_*`)後刪除 |
 | 伺服器 A 的 vLLM 起不來,說 `/mnt/remote-bca/kvoffload` 不存在 | 遠端碟沒掛載(compose 刻意不自動建資料夾,避免寫到本機碟)。照 nvme-of-rdma.md 連線、掛載 |
 | 容器一直重啟,log 寫 `PermissionError: ... /app/config.yaml` | app 在容器裡以一般使用者(uid 10001)執行,讀不到權限太嚴的檔案。Linux 上執行 `chmod 644 config.yaml`、`chmod -R a+rX documents` |
+| 硬體監控那一欄顯示「監控連不上」 | 那台機器的 client-rust 沒在跑,或 app 主機連不到它的 3899。在 app 主機 `curl http://<IP>:3899/api/mem/dynamic` 確認 |
+| 硬體監控沒有 SSD 那一格 | `ssd_mount` 寫的掛載點不在那台機器上(例如遠端碟沒掛載)。在那台機器 `findmnt <掛載點>` 確認 |
 | 其他電腦打不開網頁 | app 主機防火牆擋了 8000(見 4.5),或兩台不在同一網段 |
 | `docker load` 後 `docker compose up` 還想 build 或下載 | 不是在 `rdma-demo-offline/` 資料夾裡執行,用到了別的 compose 檔 |

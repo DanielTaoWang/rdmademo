@@ -6,6 +6,16 @@ import yaml
 
 
 @dataclass(frozen=True)
+class Hardware:
+    # The machine's client-rust monitor, e.g. http://10.204.16.114:3899.
+    monitor_url: str
+    # Mount point of the filesystem that holds this lane's KV cache.
+    ssd_mount: str
+    # Shown as is: vLLM reserves its GPU memory at startup, so the figure does not move.
+    gpu: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True)
 class Lane:
     id: str
     role: str  # "cached" | "uncached"
@@ -20,6 +30,8 @@ class Lane:
     keep_cpu_cache: bool = False
     # Send a fresh cache_salt with every request, so the lane always computes from scratch.
     random_cache_salt: bool = False
+    # The lane machine's CPU, memory and cache SSD, shown live on the page.
+    hardware: Hardware | None = None
 
 
 @dataclass(frozen=True)
@@ -35,18 +47,29 @@ class Config:
     warmup_retry_interval: float = 10
     # Seconds to keep retrying a cache reset the endpoint reports as busy.
     cache_reset_timeout: float = 10
+    # Seconds between polls of each lane's hardware monitor.
+    hardware_interval: float = 1
+    # Document id listed (so selected on page load) and warmed first; others follow by id.
+    default_document: str | None = None
 
     @classmethod
     def from_dict(cls, data: dict, base_dir: Path = Path(".")) -> "Config":
         return cls(
             documents_dir=base_dir / data["documents_dir"],
-            lanes=[Lane(**lane) for lane in data["lanes"]],
+            lanes=[load_lane(lane) for lane in data["lanes"]],
             temperature=data.get("temperature", 0),
             extra_body=data.get("extra_body") or {},
             warmup_timeout=data.get("warmup_timeout", 300),
             warmup_retry_interval=data.get("warmup_retry_interval", 10),
             cache_reset_timeout=data.get("cache_reset_timeout", 10),
+            hardware_interval=data.get("hardware_interval", 1),
+            default_document=data.get("default_document"),
         )
+
+
+def load_lane(data: dict) -> Lane:
+    hardware = data.get("hardware")
+    return Lane(**{**data, "hardware": Hardware(**hardware) if hardware else None})
 
 
 def load_config(path: Path) -> Config:

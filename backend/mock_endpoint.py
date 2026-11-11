@@ -14,6 +14,27 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
 REASONING = "Let me look through the document for the relevant part before answering."
+# client-rust monitor responses, shaped like 10.204.16.114's (see client-rust docs/api.md).
+MONITOR = {
+    "cpu/dynamic": {"Freq": 889, "Usage": 12.5, "FanRPM": "_null_", "Temp": 38.0,
+                    "Unit": {"Freq": "MHz", "Usage": "%", "FanRPM": "RPM", "Temp": "°C"}},
+    "mem/dynamic": {"temp": "_null_", "memUsed": 33786044, "Usage": 25.66,
+                    "Unit": {"temp": "°C", "memUsed": "KB", "Usage": "%"}},
+    "mem": {"Cap": 131655764, "Unit": {"Cap": "KB"}, "Slot": {}},
+    "storage": [
+        {"Index": 0, "Model": "M.2 (P80) 4TG2-P", "SN": "Y0022406050010001", "FWVer": "E23919",
+         "Par": {"TotalCap": 894.253, "NumofPar": 3, "Unit": {"TotalCap": "GiB"}, "ParInfo": [
+             {"MountAt": "/boot/efi", "Capacity": 1.05, "Used": 0.006, "Free": 1.042, "Usage": 0.572},
+             {"MountAt": "/", "Capacity": 893.201, "Used": 193.308, "Free": 640.124, "Usage": 23.194},
+             {"MountAt": "_null_", "Capacity": 0.5, "Used": None, "Free": None, "Usage": None}]}},
+        # Formatted whole, without a partition table, like the NVMe-oF remote disk.
+        {"Index": 1, "Model": "M.2 (P80) 4TG2-P", "SN": "BCA12212130070001", "FWVer": "E23919",
+         "Par": {"TotalCap": 894.253, "NumofPar": 0, "ParInfo": [], "MountAt": "/mnt/remote-bca",
+                 "Used": 20.5, "Free": 849.5, "Usage": 2.356,
+                 "Unit": {"TotalCap": "GiB", "Used": "GiB", "Free": "GiB", "Usage": "%"}}},
+    ],
+}
+
 ANSWER = (
     "This is a **mock answer**. The document covers several points:\n\n"
     "- the first point, explained briefly\n"
@@ -41,8 +62,17 @@ def create_mock_app(
     app = FastAPI()
     app.state.requests = []
     app.state.cancelled = 0
+    app.state.monitor_requests = []
     # (perf_counter time, "reset" | "chat", query params) for ordering checks.
     app.state.log = []
+
+    # The machine's hardware monitor (client-rust), on the same port for simplicity.
+    @app.get("/api/{path:path}")
+    async def monitor(path: str):
+        app.state.monitor_requests.append(path)
+        if path not in MONITOR:
+            return JSONResponse({}, status_code=404)
+        return MONITOR[path]
 
     @app.post("/reset_prefix_cache")
     async def reset_prefix_cache(request: Request):
