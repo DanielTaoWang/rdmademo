@@ -91,7 +91,7 @@ export default function App() {
         language={language}
         onChooseLanguage={setLanguage}
       />
-      <HardwarePanel lanes={lanes} language={language} />
+      <HardwarePanel lanes={lanes} cacheSizeGb={document?.cache_size_gb} language={language} />
       <main className="thread">
         {turns.length === 0 && <PresetQuestions questions={presets} disabled={!canAsk} onAsk={ask} variant="center" />}
         {turns.map((turn, i) => (

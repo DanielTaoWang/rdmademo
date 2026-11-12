@@ -67,6 +67,7 @@ test('new conversation clears both lanes', async ({ page }) => {
 
 test('each lane shows its machine hardware, and an unreachable monitor says so', async ({ page }) => {
   const remote = page.locator('.hardware-card[data-lane="cached"]')
+  await expect(remote.locator('.hardware-title')).toContainText('(快取大小: 3.1 GB)')
   await expect(remote.locator('[data-metric="gpu"]')).toContainText('44.0 / 48.0 GiB')
   await expect(remote.locator('[data-metric="gpu"]')).toContainText('RTX 6000 Ada')
   await expect(remote.locator('[data-metric="cpu"]')).toContainText('12.5%')
@@ -74,5 +75,6 @@ test('each lane shows its machine hardware, and an unreachable monitor says so',
   await expect(remote.locator('[data-metric="ssd"]')).toContainText('20.5 / 870.0 GiB')
 
   const other = page.locator('.hardware-card[data-lane="uncached"]')
+  await expect(other.locator('.hardware-title')).not.toContainText('快取大小')
   await expect(other).toContainText('監控連不上', { timeout: 5_000 })
 })

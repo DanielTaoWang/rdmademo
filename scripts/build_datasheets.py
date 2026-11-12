@@ -1,14 +1,14 @@
 """Turn datasheet JSON files into one document: documents/<id>/document.md.
 
-    uv run --project backend python scripts/build_datasheets.py <json folder> [document id]
+    uv run --project backend python scripts/build_datasheets.py <json folder> [document id] [--copies N]
 
 Each JSON holds one model's `document` (features, specs, notes, variants) and `metadata`.
 `embedding_text` repeats the same facts for a RAG index, so only its spec labels are used;
 `warnings` are data-quality notes for the maintainers and stay out of the document.
 """
 
+import argparse
 import json
-import sys
 from collections import defaultdict
 from pathlib import Path
 
@@ -80,14 +80,30 @@ def build(source: Path) -> str:
     return "\n".join(parts).rstrip() + "\n"
 
 
-def main():
-    source = Path(sys.argv[1])
-    doc_id = sys.argv[2] if len(sys.argv) > 2 else "innodisk-datasheets"
-    out = ROOT / "documents" / doc_id / "document.md"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(build(source), encoding="utf-8", newline="\n")
-    print(f"wrote {out} from {len(list(source.glob('*.json')))} datasheets")
+def repeat(text: str, copies: float) -> str:
+    """`copies` whole copies, then the first models of one more for the fraction."""
+    whole = int(copies)
+    sections = text.split("\n### ")  # [title and first category, model, model, ...]
+    models = round((copies - whole) * (len(sections) - 1))
+    parts = [text] * whole
+    if models:
+        parts.append("\n### ".join(sections[: 1 + models]).rstrip() + "\n")
+    return "\n".join(parts)
 
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("source", type=Path)
+    parser.add_argument("doc_id", nargs="?", default="innodisk-datasheets")
+    # The text repeated, only to make the cache bigger; a fraction adds that share of the models
+    # once more. 14.6 copies are ~259k tokens, 17.1 GB of KV per question: as close to the
+    # model's 262144 (--max-model-len) as leaves ~2.5k tokens for the question and answer.
+    parser.add_argument("--copies", type=float, default=14.6)
+    args = parser.parse_args()
+    out = ROOT / "documents" / args.doc_id / "document.md"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(repeat(build(args.source), args.copies), encoding="utf-8", newline="\n")
+    print(f"wrote {out} from {len(list(args.source.glob('*.json')))} datasheets, {args.copies} copies")
 
 if __name__ == "__main__":
     main()

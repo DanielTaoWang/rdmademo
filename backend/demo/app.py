@@ -62,6 +62,7 @@ def create_app(config: Config, static_dir: Path | None = None) -> FastAPI:
                 "id": d.id,
                 "title": d.title,
                 "questions": d.questions,
+                "cache_size_gb": d.cache_size_gb,
                 "status": status[d.id],
                 "lanes": lane_status[d.id],
             }

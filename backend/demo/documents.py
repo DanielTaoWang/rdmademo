@@ -12,6 +12,8 @@ class Document:
     questions: list[dict[str, str]]
     # How answers should read (e.g. their length); appended to each question.
     answer_style: str | None
+    # Shown next to each lane's title; measured on the SSD, not computed.
+    cache_size_gb: float | None
 
 
 def load_documents(root: Path) -> dict[str, Document]:
@@ -25,5 +27,6 @@ def load_documents(root: Path) -> dict[str, Document]:
             title=meta["title"],
             questions=meta.get("questions", []),
             answer_style=meta.get("answer_style"),
+            cache_size_gb=meta.get("cache_size_gb"),
         )
     return documents

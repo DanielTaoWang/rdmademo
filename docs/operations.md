@@ -197,7 +197,7 @@ docker compose up -d --force-recreate
 
 ## 7. 每天開展前:清 SSD 快取(建議)
 
-vLLM 的 SSD 快取從不刪檔,測試越多佔越多空間。開展前清一次,磁碟上就只剩暖機寫入的文件(每份約 2.5–2.8 GB):
+vLLM 的 SSD 快取從不刪檔,測試越多佔越多空間。開展前清一次,磁碟上就只剩暖機寫入的文件(孫子兵法約 3 GB,產品規格書約 42 GB,兩台各一份):
 
 1. 在兩台伺服器停 vLLM:`docker compose -f <compose 檔> down`
 2. 清空快取資料夾(先 `ls` 確認是對的資料夾再刪):
@@ -206,7 +206,7 @@ vLLM 的 SSD 快取從不刪檔,測試越多佔越多空間。開展前清一次
 3. 起 vLLM:`docker compose -f <compose 檔> up -d`
 4. 在 app 主機重新暖機:`docker compose up -d --force-recreate`
 
-vLLM 被強制關掉過的話,`/dev/shm` 可能殘留 `vllm_offload_*.mmap`(每個 24 GB)導致下次起不來,見下表。
+vLLM 被強制關掉過的話,`/dev/shm` 可能殘留 `vllm_offload_*.mmap`(SSD 設定每個 24 GiB,RAM 設定 50 GiB)導致下次起不來,見下表。
 
 ## 8. 疑難排解
 

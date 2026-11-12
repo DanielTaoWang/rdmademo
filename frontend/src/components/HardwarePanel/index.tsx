@@ -7,11 +7,13 @@ import './index.css'
 
 interface Props {
   lanes: LaneInfo[]
+  /** The chosen document's KV cache size, shown on the lanes that cache it. */
+  cacheSizeGb?: number | null
   language: Language
 }
 
 /** Each lane machine's GPU, CPU, memory and cache SSD, refreshed every second. */
-export function HardwarePanel({ lanes, language }: Props) {
+export function HardwarePanel({ lanes, cacheSizeGb, language }: Props) {
   const [readings, setReadings] = useState<HardwareReading[]>([])
   const text = t(language)
 
@@ -30,7 +32,10 @@ export function HardwarePanel({ lanes, language }: Props) {
         if (!reading) return <div key={lane.id} />
         return (
           <div key={lane.id} className="hardware-card" data-lane={lane.id} data-role={lane.role}>
-            <span className="hardware-title">{lane.title[language]}</span>
+            <span className="hardware-title">
+              {lane.title[language]}
+              {lane.role === 'cached' && cacheSizeGb != null && ` (${text.cacheSize}: ${cacheSizeGb} GB)`}
+            </span>
             {reading.gpu && (
               <Meter
                 metric="gpu"

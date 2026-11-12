@@ -164,7 +164,7 @@ docker compose up -d
 `documents/<id>/` 底下放兩個檔案:
 
 - `document.md`:英文內文。整份會成為 system 訊息,約 15k tokens 時差距最明顯。
-- `meta.yaml`:中英標題、預設問題,以及選填的 `answer_style`(一句英文,接在每個問題後面,例如限制回答長度;不在文本裡,改了不用重新暖機)。
+- `meta.yaml`:中英標題、預設問題,選填的 `cache_size_gb`(這份文件的快取大小,顯示在硬體監控每條快取 lane 的標題旁,要自己量了填),以及選填的 `answer_style`(一句英文,接在每個問題後面,例如限制回答長度;不在文本裡,改了不用重新暖機)。
 
 ```yaml
 title:
@@ -179,10 +179,10 @@ questions:
 
 ### 從產品規格書 JSON 產生文件
 
-`innodisk-datasheets` 由 `scripts/build_datasheets.py` 從規格書 JSON 產生。拿到新的 JSON 時,全部放進同一個資料夾再重跑,`document.md` 會整份重寫,`meta.yaml` 不動:
+`innodisk-datasheets` 由 `scripts/build_datasheets.py` 從規格書 JSON 產生。拿到新的 JSON 時,全部放進同一個資料夾再重跑,`document.md` 會整份重寫,`meta.yaml` 不動。文本預設重複 14.6 次(`--copies`,小數部分是再接一份的前幾款型號),只為了把快取撐大:約 25.9 萬 tokens、330 格,每題從 SSD 載入 17.1 GB,從零暖機約 3 分鐘;只剩約 2,700 tokens 給問題和回答。這已貼近模型原生上限,compose 因此設 `--max-model-len 262144`、`--gpu-memory-utilization 0.99`(48 GB 卡剛好 341 格):
 
 ```bash
-uv run --project backend python scripts/build_datasheets.py <JSON 資料夾> [文件 id,預設 innodisk-datasheets]
+uv run --project backend python scripts/build_datasheets.py <JSON 資料夾> [文件 id,預設 innodisk-datasheets] [--copies N]
 ```
 
 轉換規則是純程式、不經 AI,同一批 JSON 每次產生的文本一字不差(文本改一個字,快取就得重新暖機):
@@ -214,19 +214,19 @@ SSD:
 {"kv_connector":"OffloadingConnector","kv_role":"kv_both","kv_connector_extra_config":{"spec_name":"TieringOffloadingSpec","cpu_bytes_to_use":25769803776,"eviction_policy":"lru","secondary_tiers":[{"type":"fs","root_dir":"/kvoffload"}]}}
 ```
 
-CPU RAM:
+CPU RAM(50 GiB:產品規格書存進 RAM 約 42.7 GB,放不下時 LRU 先丟文件開頭,整份就接不上):
 
 ```json
-{"kv_connector":"OffloadingConnector","kv_role":"kv_both","kv_connector_extra_config":{"spec_name":"CPUOffloadingSpec","cpu_bytes_to_use":25769803776,"eviction_policy":"lru"}}
+{"kv_connector":"OffloadingConnector","kv_role":"kv_both","kv_connector_extra_config":{"spec_name":"CPUOffloadingSpec","cpu_bytes_to_use":53687091200,"eviction_policy":"lru"}}
 ```
 
 每次提問前,網站會對 `reset_prefix_cache` 的欄呼叫 `POST /reset_prefix_cache`(需要 `VLLM_SERVER_DEV_MODE=1`):SSD 欄清掉 GPU 與 CPU 層,只留 SSD;CPU RAM 欄只清 GPU。這樣每一題都真的從要展示的那一層讀回,而不是從 GPU 記憶體。無快取欄每次帶不同的 `cache_salt`,任何快取都對不上。
 
 維運:
 
-- **SSD 快取不會自動清除**,一題約寫入 0.2 GB,一份新文件約 2.5 GB。展場前與每天收攤後,先停 vLLM,清空 `./cache-data`,再啟動。
+- **SSD 快取不會自動清除**,一題約寫入 0.2 GB,一份新文件約 3 GB(產品規格書約 42 GB;SSD 上一頁一個 51.4 MB 的檔案,暖機寫入的頁數約是格數的 2.5 倍)。展場前與每天收攤後,先停 vLLM,清空 `./cache-data`,再啟動。
 - **清過 SSD 快取後要重新暖機:** 網站重啟(`docker compose up -d --force-recreate`)就會把文件再寫進快取。只是重啟 vLLM 不用,SSD 上的快取還在。
-- vLLM 被強制停掉時,`/dev/shm` 會留下 `vllm_offload_*.mmap`(每個 24 GB),下次啟動會因空間不足失敗。確認沒有程序使用(`fuser`)後刪除。
+- vLLM 被強制停掉時,`/dev/shm` 會留下 `vllm_offload_*.mmap`(SSD 設定每個 24 GiB,RAM 設定 50 GiB),下次啟動會因空間不足失敗。確認沒有程序使用(`fuser`)後刪除。
 - 提示順序固定為:system 放文件全文,user 放提問加固定的回答語言指示(用提問的語言回答,中文一律繁體;右上角的語言切換只改網頁介面,不改提示);每題獨立,不帶前面的對話。快取只認完全相同的開頭,所以中英介面共用同一份暖機好的快取。
 
 四種設定的完整 compose 在 [`deploy/`](deploy/):`compose-local-ssd.yml`、`compose-remote-ssd.yml`、`compose-local-ram.yml`、`compose-no-cache.yml`,用 `sudo docker compose -f <檔名> up -d` 啟動,換設定前先 `down`。

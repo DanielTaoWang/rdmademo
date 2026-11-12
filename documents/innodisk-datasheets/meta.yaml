@@ -8,5 +8,8 @@ questions:
     en: Which module draws the least power, and what is each one's maximum power consumption?
   - zh: 我要用在 Linux kernel 5.10 的系統上,需要注意什麼?
     en: What do I need to watch out for on a Linux system with kernel 5.10?
+# 顯示在每條 lane 標題旁:每題從 SSD 載入顯卡的量。14.6 份 330 格,vLLM 每題載入 333 頁 × 51,380,224 bytes
+# (2026-11-12 在 114 由 vllm:kv_offload_total_bytes_total 實測)。SSD 上實際佔用約 42 GB。
+cache_size_gb: 17.1
 # Appended after each question (not to the document, so changing it needs no new warmup).
 answer_style: Keep the answer concise, within 100 words (or 100 Chinese characters).

@@ -40,3 +40,11 @@ def test_the_default_document_is_listed_and_warmed_first(make_stack, documents_d
     assert [d["id"] for d in docs] == ["zz-datasheets", "doc1"]
     first_warmup = next(r for r in stack.cached.state.requests if r.get("max_tokens") == 1)
     assert first_warmup["messages"][0]["content"].startswith("Datasheet text.")
+
+
+def test_a_document_lists_its_cache_size_when_meta_gives_one(make_stack, documents_dir):
+    write_document(documents_dir, "doc2", cache_size_gb=18.5)
+    with make_stack() as stack:
+        docs = httpx.get(f"{stack.base_url}/api/documents").json()
+
+    assert [d["cache_size_gb"] for d in docs] == [None, 18.5]

@@ -8,3 +8,5 @@ questions:
     en: Summarize the chapter "Laying Plans" in three points.
   - zh: 書中怎麼看待長期作戰?
     en: What does the text say about prolonged warfare?
+# 顯示在每條 lane 標題旁:每題從 SSD 載入顯卡的量。20 格 + 3 頁 × 51,380,224 bytes(依產品規格書實測的規則推算)
+cache_size_gb: 1.2

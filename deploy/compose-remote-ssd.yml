@@ -35,10 +35,10 @@ services:
       - --port
       - "8001"
       - --max-model-len
-      - "131072"
+      - "262144"                       # 模型原生上限;產品規格書 14.6 份約 25.9 萬 tokens
       - --trust-remote-code
       - --gpu-memory-utilization
-      - "0.95"
+      - "0.99"                         # 48 GB 卡要 0.99 才放得下 262144 tokens(341 格);0.95 只有 302 格
       - --enable-chunked-prefill
       - --max-num-seqs
       - "2"

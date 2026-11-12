@@ -4,6 +4,7 @@ export interface DocumentInfo {
   id: string
   title: Localized
   questions: Localized[]
+  cache_size_gb: number | null
   status: 'warming' | 'ready' | 'failed'
 }
 

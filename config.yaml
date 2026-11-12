@@ -21,7 +21,7 @@ lanes:
       monitor_url: http://10.204.16.84:3899
       ssd_mount: /mnt/remote-bca # 放 KV 快取的遠端碟
       # 未實測:同一份 compose、同樣 48 GB 的卡,假設與 114 相同;型號確認後補上 name
-      gpu: { used_gib: 44.0, total_gib: 48 }
+      gpu: { used_gib: 46.0, total_gib: 48 }
   - id: local
     role: cached
     title: { zh: 快取存在本機 SSD, en: KV cache on local SSD }
@@ -32,5 +32,5 @@ lanes:
     hardware:
       monitor_url: http://10.204.16.114:3899
       ssd_mount: / # cache-data 所在的檔案系統
-      # vLLM 啟動時一次預留,之後固定不變:權重 28.5 + KV 14.5 + 其他約 1 GiB(2026-11-11 nvidia-smi)
-      gpu: { name: RTX 6000 Ada, used_gib: 44.0, total_gib: 48 }
+      # vLLM 啟動時一次預留,之後固定不變:權重 28.5 + KV 16.4 + 其他約 1 GiB(2026-11-12 nvidia-smi:47066 / 49140 MiB)
+      gpu: { name: RTX 6000 Ada, used_gib: 46.0, total_gib: 48 }

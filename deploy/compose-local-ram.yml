@@ -1,4 +1,7 @@
-# 本機 CPU RAM 快取(24 GiB,放在 /dev/shm)。網站該欄:reset_prefix_cache: true、keep_cpu_cache: true
+# 本機 CPU RAM 快取(50 GiB,放在 /dev/shm)。網站該欄:reset_prefix_cache: true、keep_cpu_cache: true
+# 50 GiB(53.7 GB):兩份文件存進 RAM 約 45.3 GB / 42.2 GiB(產品規格書 42.7 GB 含每格的閱讀進度存檔,孫子兵法約 2.6 GB)。
+# 放不下時 LRU 先丟文件開頭,整份就接不上、要重算。/dev/shm 要有 50 GiB 空位(114 是 63 GB),
+# 啟動前確認沒有殘留的 vllm_offload_*.mmap。
 # 啟動:sudo docker compose -f compose-local-ram.yml up -d
 
 services:
@@ -28,10 +31,10 @@ services:
       - --port
       - "8001"
       - --max-model-len
-      - "131072"
+      - "262144"                       # 模型原生上限;產品規格書 14.6 份約 25.9 萬 tokens
       - --trust-remote-code
       - --gpu-memory-utilization
-      - "0.95"
+      - "0.99"                         # 48 GB 卡要 0.99 才放得下 262144 tokens(341 格);0.95 只有 302 格
       - --enable-chunked-prefill
       - --max-num-seqs
       - "2"
@@ -44,7 +47,7 @@ services:
       - --mamba-cache-mode
       - align
       - --kv-transfer-config
-      - '{"kv_connector":"OffloadingConnector","kv_role":"kv_both","kv_connector_extra_config":{"spec_name":"CPUOffloadingSpec","cpu_bytes_to_use":25769803776,"eviction_policy":"lru"}}'
+      - '{"kv_connector":"OffloadingConnector","kv_role":"kv_both","kv_connector_extra_config":{"spec_name":"CPUOffloadingSpec","cpu_bytes_to_use":53687091200,"eviction_policy":"lru"}}'
       # MTP 不要開:和 offload 一起用時,某些提問長度會完全不命中
       # - --speculative-config
       # - '{"method": "mtp", "num_speculative_tokens": 3}'
