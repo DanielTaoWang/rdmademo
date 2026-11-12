@@ -16,31 +16,29 @@ Emit = Callable[[dict], Awaitable[None]]
 @dataclass(frozen=True)
 class Turn:
     question: str
-    language: str
     answer: str
 
 
-def build_messages(document: Document, history: list[Turn], question: str, language: str) -> list[dict]:
+def build_messages(document: Document, history: list[Turn], question: str) -> list[dict]:
     # The document must stay the first, byte-identical message, and past turns must be
     # re-sent exactly as before: the KV cache only reuses an identical prefix.
     messages = [{"role": "system", "content": document.text}]
     for turn in history:
-        messages.append({"role": "user", "content": user_message(turn.question, turn.language)})
+        messages.append({"role": "user", "content": user_message(document, turn.question)})
         messages.append({"role": "assistant", "content": turn.answer})
-    messages.append({"role": "user", "content": user_message(question, language)})
+    messages.append({"role": "user", "content": user_message(document, question)})
     return messages
 
 
-LANGUAGE_INSTRUCTIONS = {
-    "zh": "請用繁體中文回答。",
-    "en": "Please answer in English.",
-}
+# The UI language switch only changes the page; the answer follows the question's own language.
+LANGUAGE_INSTRUCTION = "Answer in the same language as the question. If it is in Chinese, use Traditional Chinese."
 
 
-def user_message(question: str, language: str) -> str:
-    # The answer-language instruction lives after the document, never before it, so both
-    # UI languages share the same cached prefix.
-    return f"{question}\n\n{LANGUAGE_INSTRUCTIONS[language]}"
+def user_message(document: Document, question: str) -> str:
+    # Instructions live after the document, never before it, so the document stays the
+    # cached prefix, and changing a document's answer style needs no new warmup.
+    instructions = [LANGUAGE_INSTRUCTION, document.answer_style]
+    return f"{question}\n\n" + "\n".join(filter(None, instructions))
 
 
 class CacheResetError(Exception):

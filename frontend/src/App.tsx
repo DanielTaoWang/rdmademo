@@ -51,11 +51,11 @@ export default function App() {
     const controller = new AbortController()
     abort.current = controller
     setBusy(true)
-    setTurns((t) => [...t, { question, language, answers: {} }])
+    setTurns((t) => [...t, { question, answers: {} }])
     try {
       await streamChat(
         // Every question stands alone: past turns are shown but never sent back.
-        { document_id: document.id, language, question, history: {} },
+        { document_id: document.id, question, history: {} },
         (event) => setTurns((t) => applyEvent(t, event)),
         controller.signal,
       )

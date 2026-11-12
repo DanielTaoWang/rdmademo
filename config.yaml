@@ -1,6 +1,6 @@
 # Copy to config.yaml and edit. Endpoint URLs and API keys stay on the backend.
 documents_dir: documents
-default_document: innodisk-datasheets   # 打開網頁時預設選這份(也最先暖機)
+default_document: innodisk-datasheets # 打開網頁時預設選這份(也最先暖機)
 
 temperature: 0
 # Passed verbatim on every request to both endpoints (e.g. thinking controls).
@@ -12,25 +12,25 @@ extra_body:
 lanes:
   - id: remote
     role: cached
-    title: { zh: 快取存在 RDMA 遠端 SSD, en: KV cache on RDMA remote SSD }
-    base_url: http://10.204.16.84:8001/v1     # 遠端 SSD(NVMe-oF over RDMA),compose-remote-ssd.yml
+    title: { zh: 快取存在遠端 SSD, en: KV cache on RDMA remote SSD }
+    base_url: http://10.204.16.84:8001/v1 # 遠端 SSD(NVMe-oF over RDMA),compose-remote-ssd.yml
     model: unsloth/Qwen3.8-27B-FP8
-    api_key: ""
+    api_key: ''
     reset_prefix_cache: true
-    hardware:                                  # 網頁上的硬體監控(這台機器的 client-rust 服務)
+    hardware: # 網頁上的硬體監控(這台機器的 client-rust 服務)
       monitor_url: http://10.204.16.84:3899
-      ssd_mount: /mnt/remote-bca               # 放 KV 快取的遠端碟
+      ssd_mount: /mnt/remote-bca # 放 KV 快取的遠端碟
       # 未實測:同一份 compose、同樣 48 GB 的卡,假設與 114 相同;型號確認後補上 name
       gpu: { used_gib: 44.0, total_gib: 48 }
   - id: local
     role: cached
     title: { zh: 快取存在本機 SSD, en: KV cache on local SSD }
-    base_url: http://10.204.16.114:8001/v1    # 本機 NVMe,compose-local-ssd.yml
+    base_url: http://10.204.16.114:8001/v1 # 本機 NVMe,compose-local-ssd.yml
     model: unsloth/Qwen3.8-27B-FP8
-    api_key: ""
+    api_key: ''
     reset_prefix_cache: true
     hardware:
       monitor_url: http://10.204.16.114:3899
-      ssd_mount: /                             # cache-data 所在的檔案系統
+      ssd_mount: / # cache-data 所在的檔案系統
       # vLLM 啟動時一次預留,之後固定不變:權重 28.5 + KV 14.5 + 其他約 1 GiB(2026-11-11 nvidia-smi)
       gpu: { name: RTX 6000 Ada, used_gib: 44.0, total_gib: 48 }

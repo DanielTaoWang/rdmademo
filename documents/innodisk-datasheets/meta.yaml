@@ -8,3 +8,5 @@ questions:
     en: Which module draws the least power, and what is each one's maximum power consumption?
   - zh: 我要用在 Linux kernel 5.10 的系統上,需要注意什麼?
     en: What do I need to watch out for on a Linux system with kernel 5.10?
+# Appended after each question (not to the document, so changing it needs no new warmup).
+answer_style: Keep the answer concise, within 100 words (or 100 Chinese characters).

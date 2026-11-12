@@ -51,6 +51,7 @@
 | `docker-compose.yml` | 啟動 app,不需要 build |
 | `config.yaml` | **展場要改的設定**:vLLM 位址、欄位標題、是否關思考 |
 | `documents/` | 文件;每份一個資料夾,內有 `document.md`、`meta.yaml` |
+| `css/app.css` | 網頁的樣式(未壓縮),可以在展場直接改,見 5.1 |
 | `docs/` | 本手冊、架構、NVMe-oF 設定步驟 |
 | `deploy/` | 兩台 vLLM 伺服器用的 compose 檔 |
 
@@ -173,6 +174,15 @@ docker compose up -d --force-recreate
 | 加 / 換文件 | `documents/<id>/document.md` 與 `meta.yaml`(格式見專案 README 的「文件」一節) |
 | 硬體監控的位址、SSD、GPU 數字 | `config.yaml` 的 `lanes[].hardware`(監控服務是各台機器上的 client-rust,port 3899) |
 | 網頁的 port | `docker-compose.yml` 的 `ports`,例如 `"80:8000"` 改用 80 |
+
+### 5.1 緊急改網頁樣式(CSS)
+
+`css/app.css` 是網頁的全部樣式,沒有壓縮、保留註解,用記事本就能改。這個資料夾掛進容器,**存檔後在瀏覽器按 Ctrl+F5 就生效**,不用重建容器或 image。
+
+- 改之前先備份一份(例如 `copy csspp.css csspp.css.bak`),改壞了換回來即可。
+- 顏色、間距集中在檔案開頭的 `:root` 變數(`--accent`、`--space-4` 等),優先改這裡。
+- 這份 CSS 要和 image 同一次打包;用方式 A 從 registry 拉了別的版本時,要一起換成那次打包的 `css/`。
+- 在展場改過的東西要記得帶回來改進 `frontend/src/` 的原始碼,否則下次打包會蓋掉。
 
 ## 6. 日常操作
 

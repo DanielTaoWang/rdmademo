@@ -63,7 +63,7 @@ sequenceDiagram
   participant R as vLLM 84(遠端 SSD)
   participant L as vLLM 114(本機 SSD)
 
-  B->>A: POST /api/chat(文件 id、問題、語言)
+  B->>A: POST /api/chat(文件 id、問題)
   Note over A,L: 清快取(兩台同時,全部成功才往下)
   par 84
     loop 回 success:false 就每 0.1 s 重試,最多 10 s

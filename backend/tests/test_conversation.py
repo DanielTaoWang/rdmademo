@@ -8,8 +8,8 @@ from conftest import DOC_TEXT, chat_requests
 
 def test_each_lane_sends_its_own_history_after_the_document(make_stack):
     history = {
-        "cached": [{"question": "Q1", "language": "en", "answer": "cached answer 1"}],
-        "uncached": [{"question": "Q1", "language": "en", "answer": "uncached answer 1"}],
+        "cached": [{"question": "Q1", "answer": "cached answer 1"}],
+        "uncached": [{"question": "Q1", "answer": "uncached answer 1"}],
     }
     with make_stack() as stack:
         stack.chat(question="Q2", history=history)
@@ -26,7 +26,7 @@ def test_each_lane_sends_its_own_history_after_the_document(make_stack):
 
 def test_closing_the_stream_cancels_upstream_requests(make_stack):
     with make_stack(cached={"ttft": 0.05, "tokens_per_s": 5}, uncached={"ttft": 5}) as stack:
-        body = {"document_id": "doc1", "language": "en", "question": "Q", "history": {}}
+        body = {"document_id": "doc1", "question": "Q", "history": {}}
         with httpx.stream("POST", f"{stack.base_url}/api/chat", json=body, timeout=30) as r:
             for line in r.iter_lines():
                 if line.startswith("data:") and json.loads(line[5:])["type"] == "content":

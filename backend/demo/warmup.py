@@ -55,7 +55,7 @@ async def warm_lane(client: httpx.AsyncClient, config: Config, lane: Lane, docum
     headers = {"Authorization": f"Bearer {lane.api_key}"} if lane.api_key else {}
     body = {
         "model": lane.model,
-        "messages": build_messages(document, [], WARMUP_QUESTION, "en"),
+        "messages": build_messages(document, [], WARMUP_QUESTION),
         "max_tokens": 1,
         "temperature": config.temperature,
         **config.extra_body,

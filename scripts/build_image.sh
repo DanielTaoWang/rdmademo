@@ -16,6 +16,11 @@ unset DEMO_IMAGE   # the bundle always carries rdma-demo:latest, which its compo
 docker compose build
 docker save -o "$out/rdma-demo-image.tar" rdma-demo:latest
 
+# The CSS the image was built with, which the bundle's compose mounts over the image's copy.
+container=$(docker create rdma-demo:latest)
+docker cp "$container:/app/frontend/dist/css" "$out/css"
+docker rm "$container" >/dev/null
+
 cp README.md deploy/offline/docker-compose.yml config.yaml "$out/"
 cp -r documents "$out/"
 cp docs/operations.md docs/architecture.md docs/nvme-of-rdma.md "$out/docs/"

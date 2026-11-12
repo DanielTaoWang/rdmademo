@@ -35,7 +35,7 @@ def serve(app):
 DOC_TEXT = "The quick brown fox. " * 50
 
 
-def write_document(root: Path, doc_id: str, text: str = DOC_TEXT, questions=None):
+def write_document(root: Path, doc_id: str, text: str = DOC_TEXT, questions=None, **meta_extra):
     folder = root / doc_id
     folder.mkdir(parents=True)
     (folder / "document.md").write_text(text, encoding="utf-8")
@@ -43,6 +43,7 @@ def write_document(root: Path, doc_id: str, text: str = DOC_TEXT, questions=None
         "title": {"zh": f"{doc_id} 中文標題", "en": f"{doc_id} English title"},
         "questions": questions
         or [{"zh": "這篇在講什麼?", "en": "What is this about?"}],
+        **meta_extra,
     }
     (folder / "meta.yaml").write_text(yaml.safe_dump(meta, allow_unicode=True), encoding="utf-8")
 
@@ -57,7 +58,6 @@ class Stack:
 
     def chat(self, **body):
         body.setdefault("document_id", "doc1")
-        body.setdefault("language", "en")
         body.setdefault("history", {})
         with httpx.stream("POST", f"{self.base_url}/api/chat", json=body, timeout=30) as r:
             if r.status_code != 200:

@@ -56,7 +56,7 @@ bash scripts/build_image.sh
 一次做完三件事:
 
 1. `docker compose build`:在本機 Docker 產生 image `rdma-demo:latest`。
-2. `docker save`:把 image 存成實體檔 `offline/rdma-demo-offline/rdma-demo-image.tar`。
+2. `docker save`:把 image 存成實體檔 `offline/rdma-demo-offline/rdma-demo-image.tar`,並從 image 取出網頁的 `css/`。
 3. 把展場需要的其他檔案放進同一個資料夾,並壓成 `offline/rdma-demo-offline.tar.gz`(約 68 MB)。
 
 | 檔案 | 用途 |
@@ -64,6 +64,7 @@ bash scripts/build_image.sh
 | `rdma-demo-image.tar` | `docker save` 存下的 `rdma-demo:latest` |
 | `docker-compose.yml` | 只跑 image、不 build(來源:`deploy/offline/docker-compose.yml`) |
 | `config.yaml`、`documents/` | 目前的設定與文件,到展場再改 |
+| `css/app.css` | 網頁樣式(未壓縮),compose 掛進容器,展場可直接改、重新整理就生效 |
 | `README.md` | 本文件 |
 | `docs/` | 操作手冊、架構、NVMe-oF 步驟 |
 | `deploy/` | 兩台 vLLM 伺服器的 compose 檔 |
@@ -163,7 +164,7 @@ docker compose up -d
 `documents/<id>/` 底下放兩個檔案:
 
 - `document.md`:英文內文。整份會成為 system 訊息,約 15k tokens 時差距最明顯。
-- `meta.yaml`:中英標題與預設問題。
+- `meta.yaml`:中英標題、預設問題,以及選填的 `answer_style`(一句英文,接在每個問題後面,例如限制回答長度;不在文本裡,改了不用重新暖機)。
 
 ```yaml
 title:
@@ -226,7 +227,7 @@ CPU RAM:
 - **SSD 快取不會自動清除**,一題約寫入 0.2 GB,一份新文件約 2.5 GB。展場前與每天收攤後,先停 vLLM,清空 `./cache-data`,再啟動。
 - **清過 SSD 快取後要重新暖機:** 網站重啟(`docker compose up -d --force-recreate`)就會把文件再寫進快取。只是重啟 vLLM 不用,SSD 上的快取還在。
 - vLLM 被強制停掉時,`/dev/shm` 會留下 `vllm_offload_*.mmap`(每個 24 GB),下次啟動會因空間不足失敗。確認沒有程序使用(`fuser`)後刪除。
-- 提示順序固定為:system 放文件全文,user 放提問加回答語言指示;每題獨立,不帶前面的對話。快取只認完全相同的開頭,所以中英介面共用同一份暖機好的快取。
+- 提示順序固定為:system 放文件全文,user 放提問加固定的回答語言指示(用提問的語言回答,中文一律繁體;右上角的語言切換只改網頁介面,不改提示);每題獨立,不帶前面的對話。快取只認完全相同的開頭,所以中英介面共用同一份暖機好的快取。
 
 四種設定的完整 compose 在 [`deploy/`](deploy/):`compose-local-ssd.yml`、`compose-remote-ssd.yml`、`compose-local-ram.yml`、`compose-no-cache.yml`,用 `sudo docker compose -f <檔名> up -d` 啟動,換設定前先 `down`。
 

@@ -10,6 +10,8 @@ class Document:
     text: str
     title: dict[str, str]
     questions: list[dict[str, str]]
+    # How answers should read (e.g. their length); appended to each question.
+    answer_style: str | None
 
 
 def load_documents(root: Path) -> dict[str, Document]:
@@ -22,5 +24,6 @@ def load_documents(root: Path) -> dict[str, Document]:
             text=(folder / "document.md").read_text(encoding="utf-8"),
             title=meta["title"],
             questions=meta.get("questions", []),
+            answer_style=meta.get("answer_style"),
         )
     return documents

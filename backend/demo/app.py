@@ -7,8 +7,6 @@ import httpx
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from typing import Literal
-
 from pydantic import BaseModel
 
 from demo.chat import Turn, build_messages, stream_lanes
@@ -20,13 +18,11 @@ from demo.warmup import warm_documents
 
 class HistoryTurn(BaseModel):
     question: str
-    language: Literal["zh", "en"]
     answer: str
 
 
 class ChatRequest(BaseModel):
     document_id: str
-    language: Literal["zh", "en"]
     question: str
     # Per lane: that lane's own past turns.
     history: dict[str, list[HistoryTurn]] = {}
@@ -89,7 +85,6 @@ def create_app(config: Config, static_dir: Path | None = None) -> FastAPI:
                 document,
                 [Turn(**t.model_dump()) for t in request.history.get(lane.id, [])],
                 request.question,
-                request.language,
             )
             for lane in config.lanes
         }

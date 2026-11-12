@@ -22,7 +22,7 @@ def test_documents_become_ready_after_warmup_on_the_cached_lane_only(make_stack)
 
 def test_warmup_uses_the_same_system_message_as_questions(make_stack):
     with make_stack() as stack:
-        stack.chat(question="Q", language="zh")
+        stack.chat(question="Q")
 
     [warmup] = warmup_requests(stack.cached)
     [request] = chat_requests(stack.cached)

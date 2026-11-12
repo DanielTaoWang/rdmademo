@@ -1,14 +1,10 @@
-import type { Language } from './types'
-
 export interface HistoryTurn {
   question: string
-  language: Language
   answer: string
 }
 
 export interface ChatRequest {
   document_id: string
-  language: Language
   question: string
   history: Record<string, HistoryTurn[]>
 }

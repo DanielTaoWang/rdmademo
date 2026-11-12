@@ -1,5 +1,4 @@
 import type { LaneEvent } from './apis/chat'
-import type { Language } from './apis/types'
 
 export interface LaneAnswer {
   content: string
@@ -12,7 +11,6 @@ export interface LaneAnswer {
 /** One question, sent to every lane at once, with each lane's own answer. */
 export interface Turn {
   question: string
-  language: Language
   answers: Record<string, LaneAnswer>
 }
 

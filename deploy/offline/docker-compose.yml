@@ -1,0 +1,23 @@
+# The booth copy: runs the image loaded from rdma-demo-image.tar, with no build step.
+services:
+  demo:
+    # Override with DEMO_IMAGE (e.g. in .env) to run an image pulled from a registry.
+    image: ${DEMO_IMAGE:-rdma-demo:latest}
+    container_name: rdma-demo
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+      - ./documents:/app/documents:ro
+      # The page's CSS, editable in place: save and reload the page. A folder, not the file, so
+      # the container sees edits even from editors that replace the file on save.
+      - ./css:/app/frontend/dist/css:ro
+    # Lets config.yaml reach endpoints running on the Docker host as host.docker.internal.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/lanes')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

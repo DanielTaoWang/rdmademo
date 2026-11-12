@@ -1,4 +1,7 @@
-from conftest import DOC_TEXT, chat_requests, lane_text
+import shutil
+
+from conftest import DOC_TEXT, chat_requests, lane_text, write_document
+from test_language import INSTRUCTION
 
 
 def test_question_streams_answers_from_both_lanes(make_stack):
@@ -23,6 +26,21 @@ def test_document_is_system_message_and_question_is_user_message(make_stack):
         assert request["messages"][0] == {"role": "system", "content": DOC_TEXT}
         assert request["messages"][-1]["role"] == "user"
         assert request["messages"][-1]["content"].startswith("What is this about?")
+
+
+def test_a_document_answer_style_follows_every_question(make_stack, documents_dir):
+    shutil.rmtree(documents_dir / "doc1")
+    write_document(documents_dir, "doc1", answer_style="Within 100 words.")
+    with make_stack() as stack:
+        stack.chat(question="Q1")
+        stack.chat(question="Q2", history={"cached": [{"question": "Q1", "answer": "A"}]})
+
+    first, second = chat_requests(stack.cached)
+    # The style goes after the document, so the cached prefix stays the document alone.
+    assert first["messages"][0] == {"role": "system", "content": DOC_TEXT}
+    assert first["messages"][-1]["content"] == f"Q1\n\n{INSTRUCTION}\nWithin 100 words."
+    # A replayed turn is rebuilt byte-identical, so it still hits the cache.
+    assert second["messages"][1] == first["messages"][-1]
 
 
 def test_lanes_stream_independently(make_stack):
