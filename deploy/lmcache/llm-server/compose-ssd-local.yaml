@@ -1,0 +1,85 @@
+# LLM server:KV cache 溢出到本機 SSD(LOCAL_SSD_DIR,本機 NVMe 上的資料夾)。不需要 cache server、RDMA。
+# 用 ./start-ssd-local.sh 啟動(會先清空 L2)
+# 啟動:docker compose --env-file config.env -f compose-ssd-local.yaml up -d
+# 除了 L2 的位置,設定和遠端 SSD 模式(compose-ssd.yaml)相同。網站這條 lane 要設 lmcache_url,每題清 L1。
+services:
+  lmcache:
+    image: lmcache-local:v0.28.0              # 官方 vLLM 映像內建的 LMCache + LMCACHE_GPU_TEMP_BATCH patch(../images/lmcache-local)
+    pull_policy: never                         # 只用本機映像(展場可能沒網路)
+    container_name: lmcache-daniel
+    network_mode: host
+    ipc: host
+    restart: unless-stopped
+    runtime: nvidia
+    environment:
+      NVIDIA_VISIBLE_DEVICES: "${GPU}"
+      LMCACHE_DISABLE_BANNER: "1"
+      # GPU 暫存區只配 1 個 chunk(約 196 MiB,官方固定 4 個 = 784 MiB):KV 341 格時 GPU 只剩約 688 MiB
+      LMCACHE_GPU_TEMP_BATCH: "1"
+    # 映像預設跑 vllm serve,這裡改跑 LMCache server
+    entrypoint: ["lmcache", "server"]
+    volumes:
+      - ${LOCAL_SSD_DIR}:/l2
+    command:
+      - --host
+      - 0.0.0.0
+      - --port
+      - "5555"
+      - --http-port
+      - "8080"
+      - --chunk-size
+      - "784"
+      - --separate-object-groups
+      - --l1-size-gb
+      - "${L1_GB}"
+      - --l1-align-bytes
+      - "4096"
+      - --eviction-policy
+      - noop
+      - --l2-store-policy
+      - skip_l1
+      - --l2-prefetch-policy
+      - default
+      # fs_native 用多執行緒讀;fs 一次只讀一個檔,只有 3.3 GiB/s(TTFT 約 8 s → 5.5 s)
+      - --l2-adapter
+      - '{"type":"fs_native","base_path":"/l2","use_odirect":true,"num_workers":16}'
+      - --max-workers
+      - "4"
+
+  vllm:
+    image: vllm/vllm-openai:v0.28.0
+    pull_policy: never
+    container_name: vllm-daniel
+    network_mode: host
+    ipc: host
+    restart: unless-stopped
+    runtime: nvidia
+    environment:
+      NVIDIA_VISIBLE_DEVICES: "${GPU}"
+      HF_HUB_OFFLINE: "1"
+      VLLM_SERVER_DEV_MODE: "1"        # 網站每題前呼叫 /reset_prefix_cache 清 GPU
+    volumes:
+      - ${MODEL_DIR}:/models/model:ro
+    command:
+      - --model
+      - /models/model
+      - --served-model-name
+      - ${MODEL_NAME}
+      - --port
+      - "${VLLM_PORT}"
+      - --max-model-len
+      - "${MAX_LEN}"
+      - --max-num-seqs
+      - "${MAX_SEQS}"
+      - --kv-cache-memory-bytes
+      - "${KV_BYTES}"
+      - --enable-prefix-caching
+      - --mamba-cache-mode
+      - align
+      # vLLM 0.28 bug: align 模式 + async scheduling 時,每個 prefill chunk 每個 mamba 群組漏 1 格 GPU KV,
+      # 長文件暖機會一直被 preempt、存進 L2 的不完整。關掉 async 就不漏(見 1CatAI/1Cat-vLLM PR #956)
+      - --no-async-scheduling
+      - --kv-transfer-config
+      - '{"kv_connector":"LMCacheMPConnector","kv_role":"kv_both","kv_connector_extra_config":{"lmcache.mp.host":"127.0.0.1","lmcache.mp.port":5555}}'
+    depends_on:
+      - lmcache

@@ -1,0 +1,45 @@
+[gid-entry] irdma1 10.10.10.2 → MC_GID_INDEX=1
+WARNING: Logging before InitGoogleLogging() is written to STDERR
+I20261126 09:12:27.164601     1 client_metric.cpp:102] Client metrics enabled (default enabled)
+I20261126 09:12:27.164628     1 client_metric.cpp:103] Client bandwidth summary enabled via MC_STORE_CLIENT_METRIC_BANDWIDTH
+I20261126 09:12:27.165230     1 client_service.cpp:423] client_id=2902088186234682263-13073749734159621513
+I20261126 09:12:27.165238     1 client_service.cpp:425] client_id=2902088186234682263-13073749734159621513, host_id=10.10.10.2
+I20261126 09:12:27.165241     1 client_service.cpp:437] Client metrics enabled but reporting disabled (interval=0)
+I20261126 09:12:27.167439     1 client_service.cpp:1077] Storage root directory is not set. persisting data is disabled.
+I20261126 09:12:27.167465     1 transfer_engine_impl.cpp:1046] Metrics reporting is disabled (set MC_TE_METRIC=1 to enable)
+I20261126 09:12:27.167475     1 transfer_engine_impl.cpp:116] Transfer Engine parseHostNameWithPort. server_name: 10.10.10.2 port: 12469
+I20261126 09:12:27.167486     1 transfer_engine_impl.cpp:183] Transfer Engine RPC using new RPC mapping, listening on 10.10.10.2:15965
+I20261126 09:12:27.169124     1 client_service.cpp:872] Transfer engine auto discovery is disabled for protocol: rdma
+I20261126 09:12:27.169139     1 client_service.cpp:884] Using specified RDMA devices: irdma1
+I20261126 09:12:27.170214     1 topology.cpp:127] Device irdma1 port 1 is available
+I20261126 09:12:27.170277     1 client_service.cpp:894] Topology discovery complete with specified devices. Found 1 HCAs
+I20261126 09:12:27.170285     1 rdma_transport.cpp:159] [RDMA] Relaxed ordering is supported on this host; IBV_ACCESS_RELAXED_ORDERING will be requested for registered memory regions.
+E20261126 09:12:27.170293     1 rdma_context.cpp:175] RDMA context setup failed: fork compatibility: Invalid argument
+I20261126 09:12:27.170300     1 rdma_context.cpp:207] Using SIEVE endpoint store
+I20261126 09:12:27.170583     1 rdma_context.cpp:1396] Using user-specified GID index: 1 on irdma1/1 (with network device)
+I20261126 09:12:27.170825     1 rdma_context.cpp:290] RDMA device: irdma1, LID: 1, GID: (GID_Index 1) 00:00:00:00:00:00:00:00:00:00:ff:ff:0a:0a:0a:02
+I20261126 09:12:27.171676     1 transfer_task.cpp:965] MC_STORE_MEMCPY not set, auto-detected: non-TCP transport available, memcpy disabled
+I20261126 09:12:27.171687     1 real_client.cpp:851] Successfully created client on port 12469 after 1 attempt(s)
+I20261126 09:12:27.172971     1 real_client.cpp:884] Registering local memory: 67108864 bytes
+W20261126 09:12:27.172986     1 memory_location.cpp:96] Failed to get NUMA node, addr: 0x7b805bff7040, len: 67108864: Operation not permitted [1]
+I20261126 09:12:27.192534     1 real_client.cpp:1088] Global segment size is 0, skip mounting segment
+W20261126 09:12:29.386682     1 memory_location.cpp:96] Failed to get NUMA node, addr: 0x7b7e5a200000, len: 8589934592: Operation not permitted [1]
+RESULT 4k   8 GB rc=0  (其中 THP 0.0 GiB)
+W20261126 09:12:33.129076     1 memory_location.cpp:96] Failed to get NUMA node, addr: 0x7b7b20000000, len: 12884901888: Operation not permitted [1]
+RESULT 4k  12 GB rc=0  (其中 THP 0.0 GiB)
+W20261126 09:12:38.215121     1 memory_location.cpp:96] Failed to get NUMA node, addr: 0x7b7a20000000, len: 17179869184: Operation not permitted [1]
+E20261126 09:12:39.463604     1 rdma_context.cpp:602] Failed to register memory 0x7b7a20000000: Cannot allocate memory [12]
+E20261126 09:12:39.463655     1 rdma_transport.cpp:463] Failed to register memory region (chunk 0) with context 0
+RESULT 4k  16 GB rc=-600  (其中 THP 0.0 GiB)
+W20261126 09:12:45.366547     1 memory_location.cpp:96] Failed to get NUMA node, addr: 0x7b7920000000, len: 21474836480: Operation not permitted [1]
+E20261126 09:12:47.090668     1 rdma_context.cpp:602] Failed to register memory 0x7b7920000000: Cannot allocate memory [12]
+E20261126 09:12:47.090720     1 rdma_transport.cpp:463] Failed to register memory region (chunk 0) with context 0
+RESULT 4k  20 GB rc=-600  (其中 THP 0.0 GiB)
+W20261126 09:12:54.162067     1 memory_location.cpp:96] Failed to get NUMA node, addr: 0x7b7820000000, len: 25769803776: Operation not permitted [1]
+RESULT 4k  24 GB rc=-600  (其中 THP 0.0 GiB)
+E20261126 09:12:55.971623     1 rdma_context.cpp:602] Failed to register memory 0x7b7820000000: Cannot allocate memory [12]
+E20261126 09:12:55.971675     1 rdma_transport.cpp:463] Failed to register memory region (chunk 0) with context 0
+W20261126 09:13:05.237010     1 memory_location.cpp:96] Failed to get NUMA node, addr: 0x7b7620000000, len: 34359738368: Operation not permitted [1]
+E20261126 09:13:07.340401     1 rdma_context.cpp:602] Failed to register memory 0x7b7620000000: Cannot allocate memory [12]
+E20261126 09:13:07.340453     1 rdma_transport.cpp:463] Failed to register memory region (chunk 0) with context 0
+RESULT 4k  32 GB rc=-600  (其中 THP 0.0 GiB)

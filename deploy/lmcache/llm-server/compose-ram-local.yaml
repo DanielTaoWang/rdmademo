@@ -1,0 +1,78 @@
+# LLM server:KV cache 存在本機 RAM(LMCache 的 L1,沒有 L2)。不需要 cache server、RDMA。
+# 用 ./start-ram-local.sh 啟動
+# 啟動:docker compose --env-file config.env -f compose-ram-local.yaml up -d
+# 網站這條 lane 不要設 lmcache_url:每題只清 GPU,KV 留在 L1(本機 RAM),從 RAM 搬進 GPU。
+services:
+  lmcache:
+    image: lmcache-local:v0.28.0              # 官方 vLLM 映像內建的 LMCache + LMCACHE_GPU_TEMP_BATCH patch(../images/lmcache-local)
+    pull_policy: never                         # 只用本機映像(展場可能沒網路)
+    container_name: lmcache-daniel
+    network_mode: host
+    ipc: host
+    restart: unless-stopped
+    runtime: nvidia
+    environment:
+      NVIDIA_VISIBLE_DEVICES: "${GPU}"
+      LMCACHE_DISABLE_BANNER: "1"
+      # GPU 暫存區只配 1 個 chunk(約 196 MiB,官方固定 4 個 = 784 MiB):KV 341 格時 GPU 只剩約 688 MiB
+      LMCACHE_GPU_TEMP_BATCH: "1"
+    # 映像預設跑 vllm serve,這裡改跑 LMCache server
+    entrypoint: ["lmcache", "server"]
+    command:
+      - --host
+      - 0.0.0.0
+      - --port
+      - "5555"
+      - --http-port
+      - "8080"
+      - --chunk-size
+      - "784"
+      - --separate-object-groups
+      # 整份文件的 KV 都放 L1:產品規格書存進去約 40 GB(attention 16 GB + 每段一份 mamba 狀態)
+      - --l1-size-gb
+      - "${L1_LOCAL_GB}"
+      - --l1-align-bytes
+      - "4096"
+      # 滿了就不再存新的,已存的文件不會被擠掉
+      - --eviction-policy
+      - noop
+      - --max-workers
+      - "4"
+
+  vllm:
+    image: vllm/vllm-openai:v0.28.0
+    pull_policy: never
+    container_name: vllm-daniel
+    network_mode: host
+    ipc: host
+    restart: unless-stopped
+    runtime: nvidia
+    environment:
+      NVIDIA_VISIBLE_DEVICES: "${GPU}"
+      HF_HUB_OFFLINE: "1"
+      VLLM_SERVER_DEV_MODE: "1"        # 網站每題前呼叫 /reset_prefix_cache 清 GPU
+    volumes:
+      - ${MODEL_DIR}:/models/model:ro
+    command:
+      - --model
+      - /models/model
+      - --served-model-name
+      - ${MODEL_NAME}
+      - --port
+      - "${VLLM_PORT}"
+      - --max-model-len
+      - "${MAX_LEN}"
+      - --max-num-seqs
+      - "${MAX_SEQS}"
+      - --kv-cache-memory-bytes
+      - "${KV_BYTES}"
+      - --enable-prefix-caching
+      - --mamba-cache-mode
+      - align
+      # vLLM 0.28 bug: align 模式 + async scheduling 時,每個 prefill chunk 每個 mamba 群組漏 1 格 GPU KV,
+      # 長文件暖機會一直被 preempt、存進 L2 的不完整。關掉 async 就不漏(見 1CatAI/1Cat-vLLM PR #956)
+      - --no-async-scheduling
+      - --kv-transfer-config
+      - '{"kv_connector":"LMCacheMPConnector","kv_role":"kv_both","kv_connector_extra_config":{"lmcache.mp.host":"127.0.0.1","lmcache.mp.port":5555}}'
+    depends_on:
+      - lmcache

@@ -209,7 +209,8 @@ uv run --project backend python scripts/build_datasheets.py <JSON 資料夾> [�
 | --- | --- | --- | --- |
 | SSD | 見下方 SSD | `VLLM_SERVER_DEV_MODE=1`、`./cache-data:/kvoffload` | `reset_prefix_cache: true` |
 | CPU RAM | 見下方 CPU RAM | `VLLM_SERVER_DEV_MODE=1` | `reset_prefix_cache: true`、`keep_cpu_cache: true` |
-| LMCache L2(遠端 SSD / RAM) | `LMCacheMPConnector`,見 114 的 `rdmademo/llm-server` | `VLLM_SERVER_DEV_MODE=1`、`--no-async-scheduling` | `reset_prefix_cache: true`、`lmcache_url` |
+| LMCache L2(遠端 SSD / RAM、本機 SSD) | `LMCacheMPConnector`,見 [`deploy/lmcache/`](deploy/lmcache/) | `VLLM_SERVER_DEV_MODE=1`、`--no-async-scheduling` | `reset_prefix_cache: true`、`lmcache_url` |
+| LMCache 只有 L1(本機 RAM) | `deploy/lmcache/` 的 `ram-local` | 同上 | `reset_prefix_cache: true`,不設 `lmcache_url` |
 | 無快取 | 不加 | | `random_cache_salt: true` |
 
 SSD:

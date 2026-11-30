@@ -74,7 +74,7 @@ demo 是否成立,取決於推論端點的快取設定。這不屬於 demo 網�
   - L1:114 的 RAM,24 GB,放在 hugepages;
   - L2:`mooncake_store`,RAM 模式用;或 `fs`(O_DIRECT,目錄是 NVMe-oF 掛上的分割區),SSD 模式用。
 - vLLM 用 `LMCacheMPConnector`,GPU KV 341 格。
-- 114 的部署檔在 `~/Workspace/daniel/rdmademo/llm-server/`,不在這個 repo。
+- 部署檔的正本在 repo 的 `deploy/lmcache/`(2026-11-30 收進來);114 上的副本在 `~/Workspace/daniel/rdmademo/`。
 - 先前「不用 LMCache(#4701)」的顧慮：這次從 L2 讀回後回答都正確。
 
 **實測(產品規格書 25.9 萬 tokens,每題清 GPU 與 L1,一次一個請求)**
@@ -170,4 +170,3 @@ demo 是否成立,取決於推論端點的快取設定。這不屬於 demo 網�
 - 114 的 GPU 只跑 PCIe x8。換到 x16 插槽的話,L1 → GPU 理論上約 0.75 s,兩種模式都可以少約 0.7 s。主機板有沒有可用的 x16 插槽，還沒確認。
 - `num_workers` 只試了 16。
 - Mooncake 滿了之後的淘汰行為還沒觀察。
-- 114 的部署檔應該收進這個 repo。

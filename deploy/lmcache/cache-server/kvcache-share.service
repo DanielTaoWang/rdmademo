@@ -1,0 +1,23 @@
+# 開機自動分享 SSD(NVMe-oF)與 RAM(Mooncake)。由 install.sh 安裝到 /etc/systemd/system/。
+# @DIR@ 由 install.sh 換成實際目錄。
+[Unit]
+Description=KV cache share: NVMe-oF SSD export + Mooncake RAM
+After=network-online.target docker.service systemd-sysctl.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=@DIR@
+# RDMA 網卡要有 IP 才能綁(最多等 60 秒)
+ExecStartPre=/bin/bash -c '. ./config.env; for i in $(seq 60); do ip -4 -o addr | grep -q " $RDMA_IP/" && exit 0; sleep 1; done; echo "RDMA IP $RDMA_IP 未就緒"; exit 1'
+# hugepages:開機時 sysctl.d 已設;這裡再確認一次(數量不足就再要一次)
+ExecStartPre=/bin/bash -c '. ./config.env; n=$(cat /proc/sys/vm/nr_hugepages); [ "$n" -ge "$HUGEPAGES" ] || echo "$HUGEPAGES" > /proc/sys/vm/nr_hugepages; echo "hugepages=$(cat /proc/sys/vm/nr_hugepages) (需要 $HUGEPAGES)"'
+ExecStart=@DIR@/nvmeof-export.sh start
+ExecStart=/usr/bin/docker compose --env-file config.env -f compose.yaml up -d
+ExecStop=/usr/bin/docker compose --env-file config.env -f compose.yaml down
+ExecStop=@DIR@/nvmeof-export.sh stop
+
+[Install]
+WantedBy=multi-user.target

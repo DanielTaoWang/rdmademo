@@ -1,0 +1,19 @@
+# 開機自動接上 cache server(SSD:NVMe-oF 連線 + 掛載;RAM:等 Mooncake master),再起 vLLM。
+# 由 install.sh 安裝到 /etc/systemd/system/,@DIR@ 換成實際目錄。模式看 config.env 的 MODE。
+[Unit]
+Description=KV cache demo LLM server: connect to cache server, then start vLLM + LMCache
+# docker 可能是 snap 版(snap.docker.dockerd)或 apt 版(docker.service):兩個都列,沒裝的那個會被略過
+After=network-online.target snap.docker.dockerd.service docker.service
+Wants=network-online.target snap.docker.dockerd.service docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=@DIR@
+# cache server 何時開機不確定:_start.sh 會一直等,不設逾時
+TimeoutStartSec=infinity
+ExecStart=@DIR@/_start.sh boot
+ExecStop=@DIR@/_start.sh stop
+
+[Install]
+WantedBy=multi-user.target

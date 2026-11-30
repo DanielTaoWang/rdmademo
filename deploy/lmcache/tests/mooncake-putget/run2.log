@@ -1,0 +1,38 @@
+[gid-entry] irdma1 10.10.10.2 → MC_GID_INDEX=1
+WARNING: Logging before InitGoogleLogging() is written to STDERR
+I20261126 08:51:08.960155     1 client_metric.cpp:102] Client metrics enabled (default enabled)
+I20261126 08:51:08.960181     1 client_metric.cpp:103] Client bandwidth summary enabled via MC_STORE_CLIENT_METRIC_BANDWIDTH
+I20261126 08:51:08.961047     1 client_service.cpp:423] client_id=17171829309182311258-8833487641115670172
+I20261126 08:51:08.961055     1 client_service.cpp:425] client_id=17171829309182311258-8833487641115670172, host_id=10.10.10.2
+I20261126 08:51:08.961058     1 client_service.cpp:437] Client metrics enabled but reporting disabled (interval=0)
+I20261126 08:51:08.963469     1 client_service.cpp:1077] Storage root directory is not set. persisting data is disabled.
+I20261126 08:51:08.963497     1 transfer_engine_impl.cpp:1046] Metrics reporting is disabled (set MC_TE_METRIC=1 to enable)
+I20261126 08:51:08.963510     1 transfer_engine_impl.cpp:116] Transfer Engine parseHostNameWithPort. server_name: 10.10.10.2 port: 12319
+I20261126 08:51:08.963519     1 transfer_engine_impl.cpp:183] Transfer Engine RPC using new RPC mapping, listening on 10.10.10.2:15831
+I20261126 08:51:08.964764     1 client_service.cpp:872] Transfer engine auto discovery is disabled for protocol: rdma
+I20261126 08:51:08.964772     1 client_service.cpp:884] Using specified RDMA devices: irdma1
+I20261126 08:51:08.965812     1 topology.cpp:127] Device irdma1 port 1 is available
+I20261126 08:51:08.965873     1 client_service.cpp:894] Topology discovery complete with specified devices. Found 1 HCAs
+I20261126 08:51:08.965879     1 rdma_transport.cpp:159] [RDMA] Relaxed ordering is supported on this host; IBV_ACCESS_RELAXED_ORDERING will be requested for registered memory regions.
+E20261126 08:51:08.965888     1 rdma_context.cpp:175] RDMA context setup failed: fork compatibility: Invalid argument
+I20261126 08:51:08.965893     1 rdma_context.cpp:207] Using SIEVE endpoint store
+I20261126 08:51:08.966166     1 rdma_context.cpp:1396] Using user-specified GID index: 1 on irdma1/1 (with network device)
+I20261126 08:51:08.966518     1 rdma_context.cpp:290] RDMA device: irdma1, LID: 1, GID: (GID_Index 1) 00:00:00:00:00:00:00:00:00:00:ff:ff:0a:0a:0a:02
+I20261126 08:51:08.967191     1 transfer_task.cpp:965] MC_STORE_MEMCPY not set, auto-detected: non-TCP transport available, memcpy disabled
+I20261126 08:51:08.967198     1 real_client.cpp:851] Successfully created client on port 12319 after 1 attempt(s)
+I20261126 08:51:08.968494     1 real_client.cpp:884] Registering local memory: 536870912 bytes
+W20261126 08:51:08.968506     1 memory_location.cpp:96] Failed to get NUMA node, addr: 0x7854dffff040, len: 536870912: Operation not permitted [1]
+I20261126 08:51:09.096971     1 real_client.cpp:1088] Global segment size is 0, skip mounting segment
+setup rc=0
+W20261126 08:51:10.315218     1 memory_location.cpp:96] Failed to get NUMA node, addr: 0x7853de200000, len: 4294967296: Operation not permitted [1]
+register_buffer 4.0 GiB rc=0
+r0 put       4.00 GiB      609.4 ms    6.56 GiB/s  (  7.05 GB/s)  失敗=0
+r0 get_seq   4.00 GiB      410.9 ms    9.73 GiB/s  ( 10.45 GB/s)  失敗=0
+r0 get_bat   4.00 GiB      354.5 ms   11.28 GiB/s  ( 12.12 GB/s)  失敗=0
+r1 put       4.00 GiB      591.6 ms    6.76 GiB/s  (  7.26 GB/s)  失敗=0
+r1 get_seq   4.00 GiB      412.2 ms    9.70 GiB/s  ( 10.42 GB/s)  失敗=0
+r1 get_bat   4.00 GiB      354.1 ms   11.30 GiB/s  ( 12.13 GB/s)  失敗=0
+r2 put       4.00 GiB      592.1 ms    6.76 GiB/s  (  7.25 GB/s)  失敗=0
+r2 get_seq   4.00 GiB      407.1 ms    9.82 GiB/s  ( 10.55 GB/s)  失敗=0
+r2 get_bat   4.00 GiB      354.7 ms   11.28 GiB/s  ( 12.11 GB/s)  失敗=0
+內容檢查:正確

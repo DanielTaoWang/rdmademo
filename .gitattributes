@@ -1,0 +1,2 @@
+# 部署到 Linux 主機的檔案一律 LF(Windows 上 checkout 也不轉 CRLF,否則 bash 腳本跑不起來)
+deploy/lmcache/** text=auto eol=lf

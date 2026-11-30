@@ -1,0 +1,108 @@
+# LLM server:KV cache 溢出到 cache server 的 RAM(Mooncake over RDMA)
+# 啟動:docker compose --env-file config.env -f compose-ram.yaml up -d
+# 設定沿用 S5(sdd2-rdmakvcachebenchmark/cache_test/03_main/compose-mooncake.yaml),QP 3、加 MC_TCP_BIND_ADDRESS;
+# GPU 改用 runtime: nvidia(snap 版 docker 走 CDI,deploy.devices 不能用)。
+services:
+  lmcache:
+    image: lmcache-mooncake-irdma:v0.28.0     # vLLM v0.28.0 + irdma patch 的 Mooncake + LMCache 0.5.4 lmcache_mooncake 擴充
+    pull_policy: never                         # 只用本機映像(展場可能沒網路);缺映像先 ../build-images.sh
+    container_name: lmcache-daniel
+    network_mode: host
+    ipc: host
+    restart: unless-stopped
+    runtime: nvidia
+    environment:
+      NVIDIA_VISIBLE_DEVICES: "${GPU}"
+      LMCACHE_DISABLE_BANNER: "1"
+      # L1 用 2 MB hugepages(映像內 patch_l1_hugepages.py):4 KB 頁登記給網卡超過 12 GB 會失敗。
+      # 主機要預留 hugepages:sudo ./install.sh ram 會設定
+      LMCACHE_L1_HUGEPAGES: "1"
+      # GPU 暫存區只配 1 個 chunk(約 196 MiB,官方固定 4 個 = 784 MiB):KV 341 格時 GPU 只剩約 688 MiB
+      LMCACHE_GPU_TEMP_BATCH: "1"
+      MC_NUM_QP_PER_EP: "${MC_QP}"
+      MC_TCP_BIND_ADDRESS: "${LOCAL_RDMA_IP}"
+    # cache server 還沒開機時先等 Mooncake master,不要一直崩潰重啟
+    volumes:
+      - ./gid-entry.sh:/gid-entry.sh:ro
+    # GID 格號啟動時自動找(gid-entry.sh),不寫死;再等 cache server 的 Mooncake master
+    entrypoint:
+      - bash
+      - /gid-entry.sh
+      - ${LOCAL_RDMA_DEV}
+      - ${LOCAL_RDMA_IP}
+      - bash
+      - -c
+      - 'until (exec 3<>/dev/tcp/${CACHE_SERVER_IP}/${MC_MASTER_PORT}) 2>/dev/null; do echo "等待 Mooncake master ${CACHE_SERVER_IP}:${MC_MASTER_PORT}"; sleep 5; done; exec lmcache server "$$@"'
+      - lmcache-entry
+    devices:
+      - /dev/infiniband:/dev/infiniband
+    ulimits:
+      memlock: -1
+    cap_add:
+      - IPC_LOCK
+    command:
+      - --host
+      - 0.0.0.0
+      - --port
+      - "5555"
+      - --http-port
+      - "8080"
+      - --chunk-size
+      - "784"
+      - --separate-object-groups
+      - --l1-size-gb
+      - "${L1_GB}"
+      # 一次配好整塊 L1(預設 lazy 會分批配 4 KB 頁的 pinned memory,不走 hugepages);不用 SHM(hugepages 不支援)
+      - --no-l1-use-lazy
+      - --shm-name
+      - ""
+      - --l1-align-bytes
+      - "4096"
+      - --eviction-policy
+      - noop
+      - --l2-store-policy
+      - skip_l1
+      - --l2-prefetch-policy
+      - default
+      - --l2-adapter
+      - '{"type":"mooncake_store","num_workers":4,"local_hostname":"${LOCAL_RDMA_IP}","metadata_server":"http://${CACHE_SERVER_IP}:${MC_METADATA_PORT}/metadata","master_server_addr":"${CACHE_SERVER_IP}:${MC_MASTER_PORT}","protocol":"rdma","rdma_devices":"${LOCAL_RDMA_DEV}","global_segment_size":"0","local_buffer_size":"536870912"}'
+      - --max-workers
+      - "4"
+
+  vllm:
+    image: vllm/vllm-openai:v0.28.0
+    pull_policy: never                         # 只用本機映像(展場可能沒網路);缺映像先 ../build-images.sh
+    container_name: vllm-daniel
+    network_mode: host
+    ipc: host
+    restart: unless-stopped
+    runtime: nvidia
+    environment:
+      NVIDIA_VISIBLE_DEVICES: "${GPU}"
+      HF_HUB_OFFLINE: "1"
+      VLLM_SERVER_DEV_MODE: "1"        # 網站每題前呼叫 /reset_prefix_cache 清 GPU
+    volumes:
+      - ${MODEL_DIR}:/models/model:ro
+    command:
+      - --model
+      - /models/model
+      - --served-model-name
+      - ${MODEL_NAME}
+      - --port
+      - "${VLLM_PORT}"
+      - --max-model-len
+      - "${MAX_LEN}"
+      - --max-num-seqs
+      - "${MAX_SEQS}"
+      - --kv-cache-memory-bytes
+      - "${KV_BYTES}"
+      - --enable-prefix-caching
+      - --mamba-cache-mode
+      - align
+      # vLLM 0.28 bug: align 模式 + async scheduling 時,每個 prefill chunk 每個 mamba 群組漏 1 格 GPU KV,
+      # 長文件暖機會一直被 preempt、存進 L2 的不完整。關掉 async 就不漏(見 1CatAI/1Cat-vLLM PR #956)
+      - --no-async-scheduling
+      - --kv-transfer-config
+      - '{"kv_connector":"LMCacheMPConnector","kv_role":"kv_both","kv_connector_extra_config":{"lmcache.mp.host":"127.0.0.1","lmcache.mp.port":5555}}'
+    depends_on:
+      - lmcache

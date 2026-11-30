@@ -1,0 +1,91 @@
+# LLM server:KV cache 溢出到 cache server 的 SSD(NVMe-oF over RDMA,本機看到的是一顆掛載在 SSD_MOUNT 的碟)
+# 用 ./start-ssd.sh 啟動(會先連線並掛載遠端 SSD)
+# 啟動:docker compose --env-file config.env -f compose-ssd.yaml up -d
+# 設定沿用 S3/S4(sdd2-rdmakvcachebenchmark/cache_test/03_main/compose-ssd.yaml:fs + O_DIRECT,L1 只當 buffer);
+# GPU 改用 runtime: nvidia(snap 版 docker 走 CDI)。
+# 注意:snap 版 docker 只能掛家目錄底下的路徑,所以 SSD_MOUNT 預設在家目錄(見 config.env)。
+services:
+  lmcache:
+    image: lmcache-mooncake-irdma:v0.28.0     # 同 RAM 模式的映像:含 LMCACHE_GPU_TEMP_BATCH patch(不設就是官方行為)
+    pull_policy: never                         # 只用本機映像(展場可能沒網路);缺映像先 ../build-images.sh
+    container_name: lmcache-daniel
+    network_mode: host
+    ipc: host
+    restart: unless-stopped
+    runtime: nvidia
+    environment:
+      NVIDIA_VISIBLE_DEVICES: "${GPU}"
+      LMCACHE_DISABLE_BANNER: "1"
+      # GPU 暫存區只配 1 個 chunk(約 196 MiB,官方固定 4 個 = 784 MiB):KV 341 格時 GPU 只剩約 688 MiB
+      LMCACHE_GPU_TEMP_BATCH: "1"
+    # /l2 上沒有標記檔 = 遠端分割區還沒掛上(_start.sh 掛載後才寫),不能寫進本機碟:退出,由 restart 重試
+    entrypoint:
+      - bash
+      - -c
+      - 'test -f /l2/.remote-kv-ssd || { echo "/l2 不是遠端 SSD(未掛載),5 秒後重試"; sleep 5; exit 1; }; exec lmcache server "$$@"'
+      - lmcache-entry
+    volumes:
+      - ${SSD_MOUNT}/lmcache:/l2
+    command:
+      - --host
+      - 0.0.0.0
+      - --port
+      - "5555"
+      - --http-port
+      - "8080"
+      - --chunk-size
+      - "784"
+      - --separate-object-groups
+      - --l1-size-gb
+      - "${L1_GB}"
+      - --l1-align-bytes
+      - "4096"
+      - --eviction-policy
+      - noop
+      - --l2-store-policy
+      - skip_l1
+      - --l2-prefetch-policy
+      - default
+      # fs_native 用多執行緒讀;fs 一次只讀一個檔,只有 3.3 GiB/s(TTFT 約 8 s → 5.5 s)
+      - --l2-adapter
+      - '{"type":"fs_native","base_path":"/l2","use_odirect":true,"num_workers":16}'
+      - --max-workers
+      - "4"
+
+  vllm:
+    image: vllm/vllm-openai:v0.28.0
+    pull_policy: never                         # 只用本機映像(展場可能沒網路);缺映像先 ../build-images.sh
+    container_name: vllm-daniel
+    network_mode: host
+    ipc: host
+    restart: unless-stopped
+    runtime: nvidia
+    environment:
+      NVIDIA_VISIBLE_DEVICES: "${GPU}"
+      HF_HUB_OFFLINE: "1"
+      VLLM_SERVER_DEV_MODE: "1"        # 網站每題前呼叫 /reset_prefix_cache 清 GPU
+    volumes:
+      - ${MODEL_DIR}:/models/model:ro
+    command:
+      - --model
+      - /models/model
+      - --served-model-name
+      - ${MODEL_NAME}
+      - --port
+      - "${VLLM_PORT}"
+      - --max-model-len
+      - "${MAX_LEN}"
+      - --max-num-seqs
+      - "${MAX_SEQS}"
+      - --kv-cache-memory-bytes
+      - "${KV_BYTES}"
+      - --enable-prefix-caching
+      - --mamba-cache-mode
+      - align
+      # vLLM 0.28 bug: align 模式 + async scheduling 時,每個 prefill chunk 每個 mamba 群組漏 1 格 GPU KV,
+      # 長文件暖機會一直被 preempt、存進 L2 的不完整。關掉 async 就不漏(見 1CatAI/1Cat-vLLM PR #956)
+      - --no-async-scheduling
+      - --kv-transfer-config
+      - '{"kv_connector":"LMCacheMPConnector","kv_role":"kv_both","kv_connector_extra_config":{"lmcache.mp.host":"127.0.0.1","lmcache.mp.port":5555}}'
+    depends_on:
+      - lmcache

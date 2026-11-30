@@ -1,0 +1,47 @@
+# Cache server:Mooncake master + store,把 RAM 經 RDMA 分享給 LLM server。
+# 由 kvcache-share.service 在開機時啟動:docker compose --env-file config.env up -d
+# 參數沿用 S5(sdd2-rdmakvcachebenchmark/COMMANDS.md 第 4 節),QP 改 3,並加 MC_TCP_BIND_ADDRESS。
+services:
+  mooncake-master:
+    image: mooncake-irdma:0.3.13.post1        # 自編、含 irdma patch(官方版在 irdma 上連不上)
+    container_name: mooncake-master
+    network_mode: host
+    restart: unless-stopped
+    entrypoint: [mooncake_master]
+    command:
+      - --rpc_port=${MC_MASTER_PORT}
+      - --enable_http_metadata_server=true
+      - --http_metadata_server_host=0.0.0.0
+      - --http_metadata_server_port=${MC_METADATA_PORT}
+      - --logtostderr=1
+
+  mooncake-store:
+    image: mooncake-irdma:0.3.13.post1
+    container_name: mooncake-store
+    network_mode: host
+    ipc: host
+    restart: unless-stopped
+    depends_on:
+      - mooncake-master
+    devices:
+      - /dev/infiniband:/dev/infiniband
+    ulimits:
+      memlock: -1
+    cap_add:
+      - IPC_LOCK
+    environment:
+      MC_STORE_USE_HUGEPAGE: "1"              # 4 KB 頁登記超過約 16 GB 會失敗,用 2 MB hugepages
+      MC_NUM_QP_PER_EP: "${MC_QP}"
+      # 不設的話,handshake 位址會取第一個 UP 的介面(S5 曾取到 169.254.x.x 而連不上)
+      MC_TCP_BIND_ADDRESS: "${RDMA_IP}"
+    volumes:
+      - ./gid-entry.sh:/gid-entry.sh:ro
+    # GID 格號啟動時自動找(gid-entry.sh),不寫死
+    entrypoint: [bash, /gid-entry.sh, "${RDMA_DEV}", "${RDMA_IP}", mooncake_client]
+    command:
+      - --host=${RDMA_IP}
+      - --protocol=rdma
+      - --device_names=${RDMA_DEV}
+      - --global_segment_size=${MC_SEGMENT_GB} GB
+      - --master_server_address=${RDMA_IP}:${MC_MASTER_PORT}
+      - --metadata_server=http://${RDMA_IP}:${MC_METADATA_PORT}/metadata
