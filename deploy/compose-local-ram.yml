@@ -1,5 +1,5 @@
 # 本機 CPU RAM 快取(50 GiB,放在 /dev/shm)。網站該欄:reset_prefix_cache: true、keep_cpu_cache: true
-# 50 GiB(53.7 GB):兩份文件存進 RAM 約 45.3 GB / 42.2 GiB(產品規格書 42.7 GB 含每格的閱讀進度存檔,孫子兵法約 2.6 GB)。
+# 50 GiB(53.7 GB):產品規格書存進 RAM 約 42.7 GB / 39.8 GiB(含每格的閱讀進度存檔)。
 # 放不下時 LRU 先丟文件開頭,整份就接不上、要重算。/dev/shm 要有 50 GiB 空位(114 是 63 GB),
 # 啟動前確認沒有殘留的 vllm_offload_*.mmap。
 # 啟動:sudo docker compose -f compose-local-ram.yml up -d
