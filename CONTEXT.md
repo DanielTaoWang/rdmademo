@@ -36,6 +36,10 @@ _Avoid_: session、聊天室、thread
 讓有快取欄事先把每份文件算過一次並存進遠端快取,使現場第一次提問就能命中。
 _Avoid_: 預熱、預載、preload
 
+**展示模式(Mode)**:
+這一場比較的快取層是 RAM 還是 SSD。兩欄比的是同一種:遠端 RAM 對本機 RAM,或遠端 SSD 對本機 SSD。推論端點和網站要選同一種。
+_Avoid_: 設定、profile
+
 **TTFT**:
 從送出提問到該欄收到第一個 token(思考過程的 token 也算)的時間,是快取能縮短的部分。
 

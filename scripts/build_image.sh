@@ -10,7 +10,7 @@ cd "$(dirname "$0")/.."
 
 out=offline/rdma-demo-offline
 rm -rf "$out"
-mkdir -p "$out/docs" "$out/deploy"
+mkdir -p "$out"
 
 unset DEMO_IMAGE   # the bundle always carries rdma-demo:latest, which its compose file runs by default
 docker compose build
@@ -21,10 +21,9 @@ container=$(docker create rdma-demo:latest)
 docker cp "$container:/app/frontend/dist/css" "$out/css"
 docker rm "$container" >/dev/null
 
-cp README.md deploy/offline/docker-compose.yml config.yaml "$out/"
+# Only what the booth needs, with the user guide as its README (the repo README is for developers).
+cp deploy/offline/README.md deploy/offline/docker-compose.yml config.ram.yaml config.ssd.yaml "$out/"
 cp -r documents "$out/"
-cp docs/operations.md docs/architecture.md docs/nvme-of-rdma.md "$out/docs/"
-cp deploy/compose-*.yml "$out/deploy/"
 
 tar -czf offline/rdma-demo-offline.tar.gz -C offline rdma-demo-offline
 echo "bundle: $out ($(du -sh "$out" | cut -f1)), archive: offline/rdma-demo-offline.tar.gz ($(du -sh offline/rdma-demo-offline.tar.gz | cut -f1))"
