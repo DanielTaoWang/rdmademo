@@ -115,9 +115,12 @@ case $CMD in
 esac
 
 # ── 停掉其他容器 ───────────────────────────────────────
-# 只停 compose 工作目錄在 $OWNER_DIR 底下、且不屬於本目錄的容器;別人的容器不動。不刪容器。
-mapfile -t others < <(docker ps --format "{{.Names}}\t{{.Label \"com.docker.compose.project.working_dir\"}}" \
-  | awk -F"\t" -v own="$OWNER_DIR" -v here="$HERE" "index(\$2, own) == 1 && \$2 != here {print \$1}")
+# 只停 compose 工作目錄在 $OWNER_DIR 底下、不屬於本目錄、而且有用 GPU 的容器(要讓出 GPU);
+# 別人的容器、不用 GPU 的(例如同一台上的網站 app)都不動。不刪容器。
+mapfile -t others < <(docker ps -q | xargs -r docker inspect -f \
+  "{{.Name}}	{{index .Config.Labels \"com.docker.compose.project.working_dir\"}}	{{.HostConfig.Runtime}}	{{len .HostConfig.DeviceRequests}}" \
+  | awk -F"\t" -v own="$OWNER_DIR" -v here="$HERE" \
+    "index(\$2, own) == 1 && \$2 != here && (\$3 == \"nvidia\" || \$4 > 0) {sub(\"^/\", \"\", \$1); print \$1}")
 if [ ${#others[@]} -gt 0 ]; then
   log "停止:${others[*]}"
   docker stop -t 60 "${others[@]}" >/dev/null

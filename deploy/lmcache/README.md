@@ -82,7 +82,7 @@ cd llm-server
 
 - 需要 root,不是的話會自動 sudo(問一次密碼)。
 - 每次啟動都會:
-  1. 停掉 `~/Workspace/daniel` 底下其他 compose 起的容器(`docker stop`,不刪),別人的容器不動;
+  1. 停掉 `~/Workspace/daniel` 底下其他 compose 起的、有用 GPU 的容器(`docker stop`,不刪),讓出 GPU。別人的容器、不用 GPU 的(例如 114 上的網站 app `~/Workspace/daniel/rdma-demo-offline`)都不動;
   2. 刪掉 `/dev/shm` 裡沒有程序在用的 `vllm_offload_*.mmap`(舊的 OffloadingConnector vLLM 被強制停掉時留下的，每個數十 GB);
   3. SSD 類模式清空 L2(`~/kv-ssd/lmcache/` 或 `LOCAL_SSD_DIR`),網站重新暖機後才有快取;
   4. 起對應模式，等 vLLM 就緒(最多 15 分鐘)。
