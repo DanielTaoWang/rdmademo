@@ -8,9 +8,10 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      - ./config.yaml:/app/config.yaml:ro
+      # 網站設定：DEMO_MODE=ram(預設)或 ssd,讀 config.ram.yaml / config.ssd.yaml
+      - ./config.${DEMO_MODE:-ram}.yaml:/app/config.yaml:ro
       - ./documents:/app/documents:ro
-    # Lets config.yaml reach endpoints running on the Docker host as host.docker.internal.
+    # Lets the config reach endpoints running on the Docker host as host.docker.internal.
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:

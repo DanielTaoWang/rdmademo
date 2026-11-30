@@ -1,4 +1,7 @@
-# Copy to config.yaml and edit. Endpoint URLs and API keys stay on the backend.
+# RAM 模式的網站設定:KV 快取放在 RAM(遠端 = U160 的 RAM,本機 = 72 的 RAM)。
+# 用法:cd backend && uv run python start.py ram     Docker:DEMO_MODE=ram docker compose up -d
+# 兩台 LLM server 要起對應的模式(deploy/lmcache/llm-server):114 = ram,72 = ram-local。
+# 端點網址與 API key 只留在後端。
 documents_dir: documents
 default_document: innodisk-datasheets # 打開網頁時預設選這份(也最先暖機)
 
@@ -12,31 +15,28 @@ extra_body:
 lanes:
   - id: remote
     role: cached
-    title: { zh: 快取存在遠端 SSD, en: KV cache on RDMA remote SSD }
-    # 114 + cache server U160(10.10.10.1):LMCache L2 在 U160,114 的 ~/Workspace/daniel/rdmademo/llm-server。
-    # 模式看 114 config.env 的 MODE:ssd = U160 的 SSD(NVMe-oF over RDMA),ram = U160 的 RAM(Mooncake over RDMA)
+    title: { zh: 快取存在遠端 RAM, en: KV cache in RDMA remote RAM }
+    # 114 + cache server U160(10.10.10.1):LMCache L2 = U160 的 Mooncake(RAM over RDMA)
     base_url: http://10.204.16.114:8001/v1
     model: unsloth/Qwen3.8-27B-FP8
     api_key: ''
     reset_prefix_cache: true
-    lmcache_url: http://10.204.16.114:8080 # 每題清完 GPU 再清 LMCache 的 L1(114 的 RAM)
+    lmcache_url: http://10.204.16.114:8080 # 每題清完 GPU 再清 LMCache 的 L1(114 的 RAM),只留 U160 上的
     hardware: # 網頁上的硬體監控(這台機器的 client-rust 服務)
       monitor_url: http://10.204.16.114:3899
-      ssd_mount: /home/apex-x100-a01/kv-ssd # 掛載的遠端分割區(U160 nvme0n1p3)
+      ssd_mount: /home/apex-x100-a01/kv-ssd # 遠端分割區的掛載點(RAM 模式沒有掛載，顯示的是 114 本機碟)
       # 未實測:KV 設成 341 格,與舊設定相同;LMCache server 另佔的顯存未量
       gpu: { name: RTX 6000 Ada, used_gib: 46.0, total_gib: 48 }
   - id: local
     role: cached
-    title: { zh: 快取存在本機 SSD, en: KV cache on local SSD }
-    # 72 的 ~/Workspace/daniel/rdmademo/llm-server,模式看 72 config.env 的 MODE:
-    # ram-local = KV 放 LMCache L1(本機 RAM),這欄不設 lmcache_url;
-    # ssd-local = L2 放本機 NVMe,這欄要加 lmcache_url: http://10.204.16.72:8080
+    title: { zh: 快取存在本機 RAM, en: KV cache in local RAM }
+    # 72:KV 放 LMCache 的 L1(72 的 RAM),沒有 L2。不設 lmcache_url:清了 L1 就沒有快取了
     base_url: http://10.204.16.72:8001/v1
     model: unsloth/Qwen3.8-27B-FP8
     api_key: ''
     reset_prefix_cache: true
     hardware:
       monitor_url: http://10.204.16.72:3899
-      ssd_mount: / # cache-data 所在的檔案系統
+      ssd_mount: /
       # 114 舊設定的實測值(權重 28.5 + KV 16.4 + 其他約 1 GiB);72 同型號的卡,未實測
       gpu: { name: RTX 6000 Ada, used_gib: 46.0, total_gib: 48 }

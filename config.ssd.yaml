@@ -1,0 +1,43 @@
+# SSD 模式的網站設定:KV 快取放在 SSD(遠端 = U160 的 SSD,本機 = 72 的 NVMe)。
+# 用法:cd backend && uv run python start.py ssd     Docker:DEMO_MODE=ssd docker compose up -d
+# 兩台 LLM server 要起對應的模式(deploy/lmcache/llm-server):114 = ssd,72 = ssd-local。
+# 端點網址與 API key 只留在後端。
+documents_dir: documents
+default_document: innodisk-datasheets # 打開網頁時預設選這份(也最先暖機)
+
+temperature: 0
+# Passed verbatim on every request to both endpoints (e.g. thinking controls).
+extra_body:
+  # 關掉思考(Qwen3 chat template 的 enable_thinking);要開回來就刪掉這兩行、改回 reasoning_effort: low
+  chat_template_kwargs:
+    enable_thinking: false
+
+lanes:
+  - id: remote
+    role: cached
+    title: { zh: 快取存在遠端 SSD, en: KV cache on RDMA remote SSD }
+    # 114 + cache server U160(10.10.10.1):LMCache L2 = U160 的 nvme0n1p3(NVMe-oF over RDMA)
+    base_url: http://10.204.16.114:8001/v1
+    model: unsloth/Qwen3.8-27B-FP8
+    api_key: ''
+    reset_prefix_cache: true
+    lmcache_url: http://10.204.16.114:8080 # 每題清完 GPU 再清 LMCache 的 L1(114 的 RAM),只留 SSD 上的
+    hardware: # 網頁上的硬體監控(這台機器的 client-rust 服務)
+      monitor_url: http://10.204.16.114:3899
+      ssd_mount: /home/apex-x100-a01/kv-ssd # 掛載的遠端分割區(U160 nvme0n1p3)
+      # 未實測:KV 設成 341 格,與舊設定相同;LMCache server 另佔的顯存未量
+      gpu: { name: RTX 6000 Ada, used_gib: 46.0, total_gib: 48 }
+  - id: local
+    role: cached
+    title: { zh: 快取存在本機 SSD, en: KV cache on local SSD }
+    # 72:LMCache L2 = 72 本機 NVMe 的 ~/kv-local-ssd
+    base_url: http://10.204.16.72:8001/v1
+    model: unsloth/Qwen3.8-27B-FP8
+    api_key: ''
+    reset_prefix_cache: true
+    lmcache_url: http://10.204.16.72:8080 # 每題清完 GPU 再清 LMCache 的 L1(72 的 RAM),只留 SSD 上的
+    hardware:
+      monitor_url: http://10.204.16.72:3899
+      ssd_mount: / # ~/kv-local-ssd 所在的檔案系統
+      # 114 舊設定的實測值(權重 28.5 + KV 16.4 + 其他約 1 GiB);72 同型號的卡,未實測
+      gpu: { name: RTX 6000 Ada, used_gib: 46.0, total_gib: 48 }

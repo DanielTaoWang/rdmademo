@@ -1,4 +1,4 @@
-# Copy to config.yaml and edit. Endpoint URLs and API keys stay on the backend.
+# Mock-endpoint config for development (start.py --config ../config.example.yaml). Endpoint URLs and API keys stay on the backend.
 documents_dir: documents
 
 temperature: 0

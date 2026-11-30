@@ -8,11 +8,18 @@
 
 ### 若有架好的 vLLM server (需兩個端點)
 
-`config.yaml` 是兩台 vLLM 的位址與欄位設定,先確認 `base_url` 連得到(`curl http://<IP>:8001/v1/models`)。
+網站設定有兩份，依兩台 LLM server 起的模式選一份(兩邊要一致，見 [`deploy/lmcache/`](deploy/lmcache/)):
+
+| 參數 | 設定檔 | 兩台 LLM server 的模式 | 欄位標題 |
+| --- | --- | --- | --- |
+| `ram` | `config.ram.yaml` | 114 `ram`、72 `ram-local` | 快取存在遠端 RAM / 本機 RAM |
+| `ssd` | `config.ssd.yaml` | 114 `ssd`、72 `ssd-local` | 快取存在遠端 SSD / 本機 SSD |
+
+先確認 `base_url` 連得到(`curl http://<IP>:8001/v1/models`)。
 
 ```bash
 cd backend && uv sync
-uv run python start.py                       # 後端 http://localhost:8000,讀 ../config.yaml
+uv run python start.py ram                   # 後端 http://localhost:8000,讀 ../config.ram.yaml(SSD 用 ssd)
 
 cd frontend && npm install && npm run dev    # 網頁 http://localhost:5173,/api 轉給 8000
 ```
@@ -23,7 +30,7 @@ cd frontend && npm install && npm run dev    # 網頁 http://localhost:5173,/api
 
 ### 用模擬端點 (沒有 vLLM server 時)
 
-`config.example.yaml` 指向 18001 / 18002 的模擬端點。不要拿它覆蓋 `config.yaml`(那是展場設定),用 `--config` 指定即可:
+`config.example.yaml` 指向 18001 / 18002 的模擬端點。不要拿它覆蓋 `config.ram.yaml` / `config.ssd.yaml`(那是展場設定),用 `--config` 指定即可:
 
 ```bash
 cd backend
@@ -45,7 +52,7 @@ cd frontend && npm run lint && npm run test:e2e   # Playwright,自動啟動模�
 
 ## 2. 打包成 Docker image
 
-`config.yaml` **不在 image 裡**,執行時由外面掛進去,所以換 IP 不用重新打包。
+網站設定(`config.ram.yaml`、`config.ssd.yaml`)**不在 image 裡**,執行時由外面掛進去,所以換 IP 不用重新打包。用哪一份由 `DEMO_MODE` 決定(`ram` 或 `ssd`,不給就是 `ram`)。
 
 ### build 產生 image 與 image 檔
 
@@ -63,11 +70,9 @@ bash scripts/build_image.sh
 | --- | --- |
 | `rdma-demo-image.tar` | `docker save` 存下的 `rdma-demo:latest` |
 | `docker-compose.yml` | 只跑 image、不 build(來源:`deploy/offline/docker-compose.yml`) |
-| `config.yaml`、`documents/` | 目前的設定與文件,到展場再改 |
+| `config.ram.yaml`、`config.ssd.yaml`、`documents/` | 目前的設定與文件,到展場再改 |
 | `css/app.css` | 網頁樣式(未壓縮),compose 掛進容器,展場可直接改、重新整理就生效 |
-| `README.md` | 本文件 |
-| `docs/` | 操作手冊、架構、NVMe-oF 步驟 |
-| `deploy/` | 兩台 vLLM 伺服器的 compose 檔 |
+| `README.md` | 展場使用說明(來源:`deploy/offline/README.md`),只寫展場怎麼用。本文件和 `docs/` 是給開發看的，不放進離線包 |
 
 build 完可以先在本機試跑:`docker compose up -d`,開 <http://localhost:8000>。
 
@@ -91,18 +96,18 @@ docker push <registry>/rdma-demo:<版本>
 
 ### 方式 A:docker pull image(展場連得到 registry 時)
 
-在 app 主機準備一個資料夾,放 `docker-compose.yml`(用 `deploy/offline/docker-compose.yml`)、`config.yaml`、`documents/`(離線包解開後就是這個樣子,不需要裡面的 `rdma-demo-image.tar`),再加一個 `.env` 指定 image:
+在 app 主機準備一個資料夾,放 `docker-compose.yml`(用 `deploy/offline/docker-compose.yml`)、`config.ram.yaml`、`config.ssd.yaml`、`documents/`(離線包解開後就是這個樣子,不需要裡面的 `rdma-demo-image.tar`),再加一個 `.env` 指定 image 和模式:
 
 ```bash
 cd rdma-demo-offline
-echo "DEMO_IMAGE=<registry>/rdma-demo:<版本>" > .env
+printf 'DEMO_IMAGE=<registry>/rdma-demo:<版本>\nDEMO_MODE=ram\n' > .env   # SSD 就寫 DEMO_MODE=ssd
 docker login <registry>
 docker compose pull
-# 編輯 config.yaml 的 base_url
+# 編輯 config.ram.yaml / config.ssd.yaml 的 base_url
 docker compose up -d
 ```
 
-compose 會自動讀同資料夾的 `.env`,之後的 `up`、`down`、`ps` 都不用再指定 image。
+compose 會自動讀同資料夾的 `.env`,之後的 `up`、`down`、`ps` 都不用再指定 image 和模式。
 
 ### 方式 B:從檔案起(離線包,不需網路)
 
@@ -110,9 +115,12 @@ compose 會自動讀同資料夾的 `.env`,之後的 `up`、`down`、`ps` 都不
 tar -xzf rdma-demo-offline.tar.gz
 cd rdma-demo-offline
 docker load -i rdma-demo-image.tar     # Loaded image: rdma-demo:latest
-# 編輯 config.yaml:兩條 lane 的 base_url 改成展場的 vLLM IP(保留結尾 /v1)
+# 編輯 config.ram.yaml / config.ssd.yaml:兩條 lane 的 base_url 改成展場的 vLLM IP(保留結尾 /v1)
+echo DEMO_MODE=ram > .env              # SSD 就寫 DEMO_MODE=ssd;不寫就是 ram
 docker compose up -d
 ```
+
+換模式：改 `.env` 的 `DEMO_MODE`,再 `docker compose up -d --force-recreate`(兩台 LLM server 也要換成對應的模式)。
 
 ### 啟動後
 
@@ -121,18 +129,20 @@ docker compose up -d
 | 開網頁 | app 主機 <http://localhost:8000>;其他電腦 `http://<app 主機 IP>:8000`(防火牆放行 8000) |
 | 看狀態 | `docker compose ps`,一陣子後顯示 `(healthy)` |
 | 看暖機進度與錯誤 | `docker compose logs -f` |
-| 改了 `config.yaml` 或 `documents/` | `docker compose up -d --force-recreate`(不要只用 `restart`,可能讀到舊檔) |
+| 改了設定檔、`DEMO_MODE` 或 `documents/` | `docker compose up -d --force-recreate`(不要只用 `restart`,可能讀到舊檔) |
 | 停止 / 啟動 | `docker compose down` / `docker compose up -d` |
 
 - vLLM 若跑在 app 主機本身,`base_url` 用 `host.docker.internal`,不要用 `127.0.0.1`。
 - 容器設了 `restart: unless-stopped`,電腦重開後會自己起來。
-- Linux 上 `config.yaml` 與 `documents/` 要讓一般使用者讀得到(`chmod 644 config.yaml`),否則容器會一直重啟。
+- Linux 上設定檔與 `documents/` 要讓一般使用者讀得到(`chmod 644 config.*.yaml`),否則容器會一直重啟。
 
 ---
 
 以下是參考資料。
 
-## 設定檔 `config.yaml`
+## 設定檔 `config.ram.yaml` / `config.ssd.yaml`
+
+兩份欄位相同，只差欄位標題和 local lane 有沒有 `lmcache_url`。
 
 | 欄位 | 說明 |
 | --- | --- |
@@ -205,7 +215,7 @@ uv run --project backend python scripts/build_datasheets.py <JSON 資料夾> [�
 - **用 `LMCacheMPConnector` 的端點要加 `--no-async-scheduling`。** vLLM 0.28 有個 bug:`align` 模式加上 async scheduling(預設開)時,每段 prefill 都會漏 GPU KV,長文件算到一半就被 preempt、存進 L2 的不完整,TTFT 會到 60–140 s。`OffloadingConnector` 的設定目前沒看到這個問題。細節見下方的實測記錄。
 - **LMCache 的 L2 放 SSD 時用 `fs_native`,不要用 `fs`。** 例如 `{"type":"fs_native","base_path":"/l2","use_odirect":true,"num_workers":16}`。`fs` 一次只讀一個檔，讀 16 GiB 只有 3.3 GiB/s,TTFT 約 8 s;`fs_native` 約 6 GiB/s,TTFT 約 5.5 s。
 
-| 快取放在 | `--kv-transfer-config` | 其他 | 該欄的 `config.yaml` |
+| 快取放在 | `--kv-transfer-config` | 其他 | 網站設定檔的那一欄 |
 | --- | --- | --- | --- |
 | SSD | 見下方 SSD | `VLLM_SERVER_DEV_MODE=1`、`./cache-data:/kvoffload` | `reset_prefix_cache: true` |
 | CPU RAM | 見下方 CPU RAM | `VLLM_SERVER_DEV_MODE=1` | `reset_prefix_cache: true`、`keep_cpu_cache: true` |
