@@ -28,6 +28,9 @@ class Lane:
     reset_prefix_cache: bool = False
     # With reset_prefix_cache, clear only the GPU, for an endpoint whose cache under test is CPU RAM.
     keep_cpu_cache: bool = False
+    # With reset_prefix_cache, also clear this LMCache server's L1 (CPU RAM) after the GPU,
+    # e.g. http://10.204.16.114:8080 (its --http-port), so answers load from LMCache's L2.
+    lmcache_url: str = ""
     # Send a fresh cache_salt with every request, so the lane always computes from scratch.
     random_cache_salt: bool = False
     # The lane machine's CPU, memory and cache SSD, shown live on the page.

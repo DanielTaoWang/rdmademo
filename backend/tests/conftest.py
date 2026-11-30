@@ -90,6 +90,9 @@ def lane_config(lane_id, default_role, url, **extra):
     # monitor_url "self": the lane's own mock also plays the machine's hardware monitor.
     if lane.get("hardware", {}).get("monitor_url") == "self":
         lane["hardware"] = {**lane["hardware"], "monitor_url": url.removesuffix("/v1")}
+    # lmcache_url "self": the lane's own mock also plays its LMCache server.
+    if lane.get("lmcache_url") == "self":
+        lane["lmcache_url"] = url.removesuffix("/v1")
     return lane
 
 

@@ -18,6 +18,9 @@ lanes:
     reset_prefix_cache: true
     # For an endpoint whose cache is CPU RAM instead of SSD: clear only the GPU.
     # keep_cpu_cache: true
+    # For an endpoint using LMCache (LMCacheMPConnector): after the GPU, also clear the LMCache
+    # server's L1 (CPU RAM, its --http-port), so the answer has to come from LMCache's L2.
+    # lmcache_url: http://10.204.16.114:8080
     # Live CPU / memory / SSD of the lane's machine, from its client-rust monitor (port 3899).
     # The mock endpoint serves the same routes. gpu is shown as is: vLLM reserves it at startup.
     hardware:

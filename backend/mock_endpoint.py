@@ -58,12 +58,13 @@ def create_mock_app(
     reset_status: int = 200,
     reset_busy: int = 0,
     reset_delay: float = 0,
+    clear_status: int = 200,
 ) -> FastAPI:
     app = FastAPI()
     app.state.requests = []
     app.state.cancelled = 0
     app.state.monitor_requests = []
-    # (perf_counter time, "reset" | "chat", query params) for ordering checks.
+    # (perf_counter time, "reset" | "clear" | "chat", query params) for ordering checks.
     app.state.log = []
 
     # The machine's hardware monitor (client-rust), on the same port for simplicity.
@@ -83,6 +84,14 @@ def create_mock_app(
             return JSONResponse({"detail": "Not Found"}, status_code=reset_status)
         resets = sum(1 for _, kind, _ in app.state.log if kind == "reset")
         return {"success": resets > reset_busy}
+
+    # Like an LMCache MP server's HTTP API: force-clears its L1 (CPU RAM), keeps L2.
+    @app.post("/cache/clear")
+    async def clear_cache():
+        app.state.log.append((time.perf_counter(), "clear", {}))
+        if clear_status != 200:
+            return JSONResponse({"detail": "unavailable"}, status_code=clear_status)
+        return {"status": "ok", "cleared": {"tier": "l1"}}
 
     @app.post("/v1/chat/completions")
     async def chat(request: Request):

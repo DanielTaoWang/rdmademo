@@ -55,6 +55,7 @@ async def reset_prefix_cache(client: httpx.AsyncClient, config: Config, lane: La
     """Clear the endpoint's GPU prefix cache and its connector's CPU tier, keeping storage tiers.
 
     With lane.keep_cpu_cache, clear only the GPU, so the answer comes from CPU RAM.
+    With lane.lmcache_url, then clear that LMCache server's L1 too (see clear_lmcache_l1).
 
     vLLM serves this only with VLLM_SERVER_DEV_MODE=1, and answers {"success": false}
     while blocks are still held (running requests, in-flight offload writes); retry then.
@@ -73,10 +74,26 @@ async def reset_prefix_cache(client: httpx.AsyncClient, config: Config, lane: La
         if r.status_code != 200:
             raise CacheResetError(f"reset_prefix_cache returned HTTP {r.status_code}")
         if r.json().get("success"):
-            return
+            break
         if time.monotonic() >= deadline:
             raise CacheResetError(f"reset_prefix_cache still busy after {config.cache_reset_timeout:g} s")
         await asyncio.sleep(0.1)
+    if lane.lmcache_url and not lane.keep_cpu_cache:
+        await clear_lmcache_l1(client, lane)
+
+
+async def clear_lmcache_l1(client: httpx.AsyncClient, lane: Lane):
+    """Clear the LMCache MP server's L1 (CPU RAM), keeping its L2 (remote SSD or RAM).
+
+    Without this, nothing shows that vLLM's reset reaches LMCache's L1, and a question could be
+    served from the LLM server's own RAM. The clear is forced: call it only while no request is running.
+    """
+    try:
+        r = await client.post(f"{lane.lmcache_url.rstrip('/')}/cache/clear")
+    except httpx.HTTPError as error:
+        raise CacheResetError(f"LMCache L1 clear failed: {error or type(error).__name__}") from error
+    if r.status_code != 200:
+        raise CacheResetError(f"LMCache L1 clear returned HTTP {r.status_code}")
 
 
 async def stream_lane(client: httpx.AsyncClient, config: Config, lane: Lane, messages: list[dict], emit: Emit):
