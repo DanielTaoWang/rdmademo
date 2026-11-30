@@ -103,7 +103,7 @@ sequenceDiagram
 
 ## 啟動時暖機
 
-後端啟動時,把每份文件送給每條 `role: cached` 的 lane 各算一次,文件的 KV 因此寫進兩台的 SSD(孫子兵法約 3 GB,產品規格書約 42 GB;每題實際從 SSD 載入的只有 1.2 GB 與 17.1 GB)。暖機完成前,文件選單顯示「準備中」。每台各自暖機、各自重試:某台失敗(例如 vLLM 還在載入模型、或整台關機)時,那一台每 10 秒重試到成功,所以 app 和 vLLM 誰先起都可以。**只要有一台暖機成功,文件就可以提問**;沒暖機好的那台不會被送出請求,它那一欄直接顯示「連線不上」(連不到)或「這台還沒暖機完成」(連得到但出錯),不會拖慢另一台。
+後端啟動時,把每份文件送給每條 `role: cached` 的 lane 各算一次,文件的 KV 因此寫進兩台的 SSD(產品規格書約 42 GB;每題實際從 SSD 載入的只有 17.1 GB)。暖機完成前,文件選單顯示「準備中」。每台各自暖機、各自重試:某台失敗(例如 vLLM 還在載入模型、或整台關機)時,那一台每 10 秒重試到成功,所以 app 和 vLLM 誰先起都可以。**只要有一台暖機成功,文件就可以提問**;沒暖機好的那台不會被送出請求,它那一欄直接顯示「連線不上」(連不到)或「這台還沒暖機完成」(連得到但出錯),不會拖慢另一台。
 
 ## 必要的 vLLM 設定
 
@@ -113,4 +113,6 @@ sequenceDiagram
 | `--kv-transfer-config` Tiering(CPU 24 GiB + fs `/kvoffload`) | 讓快取寫到 SSD |
 | `VLLM_SERVER_DEV_MODE=1` | 開放 `/reset_prefix_cache` |
 | 不開 MTP(`--speculative-config`) | 開著時 SSD 命中會少格,某些長度完全不命中 |
-| 請求帶 `chat_template_kwargs.enable_thinking: false` | 關思考;改了會改變 prompt 前綴,要重新暖機 |
+| 請求帶 `chat_template_kwargs.enable_thinking: false` | 關思考;改了會改變 prompt 前綴(從第 3 個 token 就不同),要重新暖機 |
+| 用 `LMCacheMPConnector` 時加 `--no-async-scheduling` | vLLM 0.28 在 `align` 模式加 async scheduling 時，每段 prefill 都會漏 GPU KV,長文件被一直 preempt,存進 L2 的不完整 |
+| 用 `LMCacheMPConnector` 時，網站的 lane 設 `lmcache_url` | `reset_prefix_cache` 清不到 LMCache 的 L1(LLM server 的 RAM),要另外 `POST /cache/clear` |

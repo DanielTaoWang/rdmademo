@@ -150,6 +150,7 @@ docker compose up -d
 | `lanes[].api_key` | 可留空 |
 | `lanes[].reset_prefix_cache` | 每次提問前清掉端點 GPU 與 CPU 層的快取,只留 SSD 等儲存層,讓有快取欄一定從儲存層讀回。端點的 vLLM 要設 `VLLM_SERVER_DEV_MODE=1`。預設 false |
 | `lanes[].keep_cpu_cache` | 搭配 `reset_prefix_cache`:只清 GPU,保留 CPU 層,用於比 CPU RAM 快取的端點。預設 false |
+| `lanes[].lmcache_url` | 搭配 `reset_prefix_cache`:清完 GPU 再清這台 LMCache server 的 L1(LLM server 的 RAM),只留 L2(遠端 SSD 或 RAM),例如 `http://10.204.16.114:8080`(`lmcache server --http-port`)。用 `LMCacheMPConnector` 的端點要設,否則可能從本機 RAM 回答。預設不清 |
 | `lanes[].random_cache_salt` | 每次請求帶隨機 `cache_salt`,讓這一欄永遠從頭算,不會命中任何快取。預設 false |
 | `lanes[].hardware.monitor_url` | 這台機器的 client-rust 監控服務,例如 `http://10.204.16.114:3899`。網頁每秒顯示 CPU 使用率、記憶體與 SSD 用量;不設 `hardware` 就不顯示這一欄的硬體 |
 | `lanes[].hardware.ssd_mount` | 放 KV 快取的檔案系統掛載點(遠端欄 `/mnt/remote-bca`,本機欄 `cache-data` 所在的 `/`) |
@@ -168,14 +169,14 @@ docker compose up -d
 
 ```yaml
 title:
-  zh: 孫子兵法(英譯本)
-  en: The Art of War
+  zh: Innodisk 產品規格書
+  en: Innodisk Product Datasheets
 questions:
-  - zh: 孫子認為打勝仗最重要的條件是什麼?
-    en: According to Sun Tzu, what matters most for winning a war?
+  - zh: 哪一款功耗最低?各款的最大功耗是多少?
+    en: Which module draws the least power, and what is each one's maximum power consumption?
+cache_size_gb: 17.1
+answer_style: Keep the answer concise, within 100 words (or 100 Chinese characters).
 ```
-
-`art-of-war` 是 Project Gutenberg 的公版書節錄。
 
 ### 從產品規格書 JSON 產生文件
 
@@ -201,11 +202,14 @@ uv run --project backend python scripts/build_datasheets.py <JSON 資料夾> [�
 - 保留 `--enable-prefix-caching --mamba-cache-mode align`。不要用 `--no-enable-prefix-caching`;`all` 模式這個模型不支援,vLLM 會自動退回 `align`。
 - **不要開 MTP(`--speculative-config`)。** 開著時,某些提問長度從 SSD 讀了資料卻完全不命中,整段重算。
 - 一欄一台 vLLM(或一張 GPU)。兩欄共用一張 GPU 時,同時送出會互搶運算,有快取欄也會變慢。
+- **用 `LMCacheMPConnector` 的端點要加 `--no-async-scheduling`。** vLLM 0.28 有個 bug:`align` 模式加上 async scheduling(預設開)時,每段 prefill 都會漏 GPU KV,長文件算到一半就被 preempt、存進 L2 的不完整,TTFT 會到 60–140 s。`OffloadingConnector` 的設定目前沒看到這個問題。細節見下方的實測記錄。
+- **LMCache 的 L2 放 SSD 時用 `fs_native`,不要用 `fs`。** 例如 `{"type":"fs_native","base_path":"/l2","use_odirect":true,"num_workers":16}`。`fs` 一次只讀一個檔，讀 16 GiB 只有 3.3 GiB/s,TTFT 約 8 s;`fs_native` 約 6 GiB/s,TTFT 約 5.5 s。
 
 | 快取放在 | `--kv-transfer-config` | 其他 | 該欄的 `config.yaml` |
 | --- | --- | --- | --- |
 | SSD | 見下方 SSD | `VLLM_SERVER_DEV_MODE=1`、`./cache-data:/kvoffload` | `reset_prefix_cache: true` |
 | CPU RAM | 見下方 CPU RAM | `VLLM_SERVER_DEV_MODE=1` | `reset_prefix_cache: true`、`keep_cpu_cache: true` |
+| LMCache L2(遠端 SSD / RAM) | `LMCacheMPConnector`,見 114 的 `rdmademo/llm-server` | `VLLM_SERVER_DEV_MODE=1`、`--no-async-scheduling` | `reset_prefix_cache: true`、`lmcache_url` |
 | 無快取 | 不加 | | `random_cache_salt: true` |
 
 SSD:
@@ -233,4 +237,4 @@ CPU RAM(50 GiB:產品規格書存進 RAM 約 42.7 GB,放不下時 LRU 先丟文�
 
 遠端 SSD 透過 NVMe-oF(RDMA)掛成本機碟的步驟見 [`docs/nvme-of-rdma.md`](docs/nvme-of-rdma.md)。
 
-實測與細節見 [`.scratch/endpoint-config/issues/01-endpoint-cache-parameters.md`](.scratch/endpoint-config/issues/01-endpoint-cache-parameters.md)。
+實測與細節見 [`.scratch/endpoint-config/issues/01-endpoint-cache-parameters.md`](.scratch/endpoint-config/issues/01-endpoint-cache-parameters.md)。114 接 U160 的 LMCache 實測、遇到的問題和解法，在其中「遠端 RAM」和「遠端 SSD」兩節。量測用的腳本在 [`scripts/probes/`](scripts/probes/)。

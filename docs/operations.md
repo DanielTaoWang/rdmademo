@@ -197,7 +197,13 @@ docker compose up -d --force-recreate
 
 ## 7. 每天開展前:清 SSD 快取(建議)
 
-vLLM 的 SSD 快取從不刪檔,測試越多佔越多空間。開展前清一次,磁碟上就只剩暖機寫入的文件(孫子兵法約 3 GB,產品規格書約 42 GB,兩台各一份):
+**114 接 U160 的 SSD 模式(LMCache)會自動清：** 每次啟動都會先清空遠端分割區上的 `~/kv-ssd/lmcache/`,再啟動容器。開機服務和 `start-ssd.sh` 都會跑到這一步，所以每天開機就等於清過一次。
+
+清完之後要讓網站重新暖機。網站已經暖好的 lane 不會再自動暖機，所以如果只有 114 重開、app 沒有跟著重開，要在 app 主機執行 `docker compose up -d --force-recreate`,否則第一題會整份重算(約 3 分鐘)。展場每天所有機器一起開機時，不必另外處理。
+
+以下是 `OffloadingConnector`(`deploy/` 的 compose)要手動清的步驟。
+
+vLLM 的 SSD 快取從不刪檔,測試越多佔越多空間。開展前清一次,磁碟上就只剩暖機寫入的文件(產品規格書約 42 GB,兩台各一份):
 
 1. 在兩台伺服器停 vLLM:`docker compose -f <compose 檔> down`
 2. 清空快取資料夾(先 `ls` 確認是對的資料夾再刪):
@@ -206,7 +212,7 @@ vLLM 的 SSD 快取從不刪檔,測試越多佔越多空間。開展前清一次
 3. 起 vLLM:`docker compose -f <compose 檔> up -d`
 4. 在 app 主機重新暖機:`docker compose up -d --force-recreate`
 
-vLLM 被強制關掉過的話,`/dev/shm` 可能殘留 `vllm_offload_*.mmap`(SSD 設定每個 24 GiB,RAM 設定 50 GiB)導致下次起不來,見下表。
+vLLM 被強制關掉過的話,`/dev/shm` 可能殘留 `vllm_offload_*.mmap`(SSD 設定每個 24 GiB,RAM 設定 50 GiB)導致下次起不來,見下表。用 `llm-server`(114、72 的開機服務和 `start-*.sh`)啟動時會自動刪掉沒有程序在用的這類檔案。
 
 ## 8. 疑難排解
 
@@ -217,7 +223,9 @@ vLLM 被強制關掉過的話,`/dev/shm` 可能殘留 `vllm_offload_*.mmap`(SSD 
 | 某一欄顯示 `reset_prefix_cache returned HTTP 404` | 那台 vLLM 沒開 `VLLM_SERVER_DEV_MODE=1`;用 `deploy/` 裡的 compose 檔起 |
 | 某一欄 `reset_prefix_cache still busy` | 那台 vLLM 還有請求在跑;等一下再問 |
 | 首字時間突然變很慢(5 秒以上) | 快取沒命中、整段重算。確認 vLLM 沒開 MTP(`--speculative-config`),以及伺服器 A 的 `/mnt/remote-bca` 有掛載 |
-| vLLM 起不來,log 寫 `/dev/shm` 空間不足 | 舊的 `vllm_offload_*.mmap` 殘留。確認沒有程序使用(`sudo fuser /dev/shm/vllm_offload_*`)後刪除 |
+| LMCache 那台每題 TTFT 幾十秒以上，暖機時 vLLM log 一直出現 `<preempted>` | vLLM 沒加 `--no-async-scheduling`,長文件被一直 preempt,快取只存進一部分。加上參數後重啟 vLLM,並清空 L2(Mooncake 重啟)後重新暖機 |
+| LMCache 那台起不來,Mooncake log 有 handshake / RTR 失敗 | RoCE GID index 對不上(cache server 多了 IPv6 link-local 位址)。compose 用 `gid-entry.sh` 自動偵測;仍失敗就在 cache server 執行 `nmcli con mod "<連線名稱>" ipv6.method ignore` 後重開網路 |
+| vLLM 起不來,log 寫 `/dev/shm` 空間不足 | 舊的 `vllm_offload_*.mmap` 殘留。確認沒有程序使用(`sudo fuser /dev/shm/vllm_offload_*`)後刪除。`llm-server` 啟動時會自動做這一步 |
 | 伺服器 A 的 vLLM 起不來,說 `/mnt/remote-bca/kvoffload` 不存在 | 遠端碟沒掛載(compose 刻意不自動建資料夾,避免寫到本機碟)。照 nvme-of-rdma.md 連線、掛載 |
 | 容器一直重啟,log 寫 `PermissionError: ... /app/config.yaml` | app 在容器裡以一般使用者(uid 10001)執行,讀不到權限太嚴的檔案。Linux 上執行 `chmod 644 config.yaml`、`chmod -R a+rX documents` |
 | 硬體監控那一欄顯示「監控連不上」 | 那台機器的 client-rust 沒在跑,或 app 主機連不到它的 3899。在 app 主機 `curl http://<IP>:3899/api/mem/dynamic` 確認 |
